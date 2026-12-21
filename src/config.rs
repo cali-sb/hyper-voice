@@ -1,5 +1,5 @@
 //! Configuración: qué micro, qué filtros y en qué orden, y los extras.
-//! Se guarda en `%APPDATA%\mic-filtros\config.json`.
+//! Se guarda en `%APPDATA%\hyper-voice\config.json`.
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -277,7 +277,20 @@ impl Config {
 
 pub fn carpeta() -> PathBuf {
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join("mic-filtros")
+    base.join("hyper-voice")
+}
+
+/// El programa se llamaba «mic-filtros»: si solo existe la carpeta vieja, se le cambia el nombre.
+pub fn traer_carpeta_antigua() {
+    let nueva = carpeta();
+    if let Some(vieja) = nueva.parent().map(|b| b.join("mic-filtros"))
+        && vieja.is_dir()
+        && !nueva.exists()
+    {
+        let _ = std::fs::rename(&vieja, &nueva);
+        let _ = std::fs::remove_file(nueva.join("mic-filtros.log"));
+        let _ = std::fs::remove_file(nueva.join("mic-filtros.log.1"));
+    }
 }
 
 fn ruta() -> PathBuf {

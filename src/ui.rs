@@ -1,4 +1,4 @@
-//! Ventana de ajustes (`mic-filtros.exe --ajustes`). Es un proceso aparte que habla con
+//! Ventana de ajustes (`hyper-voice.exe --ajustes`). Es un proceso aparte que habla con
 //! el programa de la bandeja por la API local: al cerrarla no queda nada en memoria.
 
 use crate::api::PUERTO;
@@ -12,7 +12,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-pub const TITULO: &str = "Micro con filtros";
+pub const TITULO: &str = "Hyper Voice";
 
 fn agente(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
@@ -37,7 +37,7 @@ fn post(a: &ureq::Agent, ruta: &str, cuerpo: String) -> Result<Value, String> {
     let mut r = a
         .post(&url(ruta))
         .header("Content-Type", "application/json")
-        .header("X-Mic-Filtros", "1")
+        .header("X-Hyper-Voice", "1")
         .send(cuerpo)
         .map_err(|e| e.to_string())?;
     let texto = r.body_mut().read_to_string().map_err(|e| e.to_string())?;
@@ -671,7 +671,7 @@ impl eframe::App for App {
                         ui.colored_label(Color32::from_rgb(230, 120, 90), e);
                     }
                     ui.label(RichText::new("Teclas: Ctrl, Alt, Shift, Win + letra, número o F1…F24. Se aplica al salir del campo.").weak());
-                    ui.label(RichText::new(format!("Stream Deck: plugin «Micro con filtros» (silencio, escucha, perfil y cada filtro). API: http://127.0.0.1:{PUERTO}/api/estado")).weak());
+                    ui.label(RichText::new(format!("Stream Deck: plugin «Hyper Voice» (silencio, escucha, perfil y cada filtro). API: http://127.0.0.1:{PUERTO}/api/estado")).weak());
                 });
 
                 ui.add_space(6.0);

@@ -1355,6 +1355,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "62d75c6c4b2ce8385bdbe2bd2355b3df6a50f75d42b18d460d05c6e094c025b3"
 
 [[package]]
+name = "hyper-voice"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "eframe",
+ "global-hotkey",
+ "log",
+ "nnnoiseless",
+ "rtrb",
+ "serde",
+ "serde_json",
+ "simplelog",
+ "tiny_http",
+ "tray-icon",
+ "ureq",
+ "wasapi",
+ "windows-sys 0.61.2",
+ "winreg",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1618,27 +1639,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
 dependencies = [
  "autocfg",
-]
-
-[[package]]
-name = "mic-filtros"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "eframe",
- "global-hotkey",
- "log",
- "nnnoiseless",
- "rtrb",
- "serde",
- "serde_json",
- "simplelog",
- "tiny_http",
- "tray-icon",
- "ureq",
- "wasapi",
- "windows-sys 0.61.2",
- "winreg",
 ]
 
 [[package]]

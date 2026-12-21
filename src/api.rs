@@ -1,7 +1,7 @@
 //! API local en `http://127.0.0.1:47632` para la ventana de ajustes y el Stream Deck.
 //!
 //! Solo escucha en 127.0.0.1 y exige la cabecera `Host` propia (contra DNS rebinding).
-//! Lo que cambia algo va por POST y exige la cabecera `X-Mic-Filtros`: una página web no
+//! Lo que cambia algo va por POST y exige la cabecera `X-Hyper-Voice`: una página web no
 //! puede mandarla sin una consulta previa (OPTIONS) que aquí se rechaza, así que no puede
 //! silenciar ni cambiar nada. Leer el estado (GET) no lo deja leer el navegador (sin CORS).
 
@@ -52,7 +52,7 @@ fn atender(c: &Compartido, bandeja: &Sender<Aviso>, mut p: Request) {
         .unwrap_or(false);
     let metodo_ok = match p.method() {
         Method::Get => true,
-        Method::Post => cabecera(&p, "X-Mic-Filtros").is_some(),
+        Method::Post => cabecera(&p, "X-Hyper-Voice").is_some(),
         _ => false,
     };
     if !host_ok || !metodo_ok {

@@ -1,7 +1,7 @@
 ﻿# Genera las imágenes PNG del plugin del Stream Deck (el micro blanco del icono de la bandeja).
 # Uso: powershell -ExecutionPolicy Bypass -File streamdeck\iconos.ps1
 Add-Type -AssemblyName System.Drawing
-$destino = Join-Path $PSScriptRoot 'com.cali.micfiltros.sdPlugin\images'
+$destino = Join-Path $PSScriptRoot 'com.cali.hypervoice.sdPlugin\images'
 New-Item -ItemType Directory -Force $destino | Out-Null
 
 function Dibujar([int]$n, [string]$fichero, [int[]]$fondo, [bool]$circulo, [bool]$tachado) {

@@ -1,10 +1,12 @@
-//! «Arrancar con Windows»: valor `MicFiltros` en `HKCU\...\Run`.
+//! «Arrancar con Windows»: valor `HyperVoice` en `HKCU\...\Run`.
 
 use winreg::RegKey;
 use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE};
 
 const CLAVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const VALOR: &str = "MicFiltros";
+const VALOR: &str = "HyperVoice";
+/// Nombre del valor cuando el programa se llamaba «mic-filtros».
+const VALOR_ANTIGUO: &str = "MicFiltros";
 
 fn comando() -> Option<String> {
     std::env::current_exe().ok().map(|p| format!("\"{}\"", p.display()))
@@ -31,4 +33,16 @@ pub fn poner(activar: bool) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Si «Arrancar con Windows» estaba puesto con el nombre antiguo, lo pasa al nuevo (apuntando a este exe).
+pub fn traer_antiguo() {
+    let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(CLAVE, KEY_READ | KEY_SET_VALUE) else { return };
+    if k.get_value::<String, _>(VALOR_ANTIGUO).is_ok() && k.delete_value(VALOR_ANTIGUO).is_ok() {
+        if let Err(e) = poner(true) {
+            log::warn!("no pude pasar «Arrancar con Windows» al nombre nuevo: {e:#}");
+        } else {
+            log::info!("«Arrancar con Windows» pasado al nombre nuevo");
+        }
+    }
 }

@@ -204,7 +204,7 @@ pub fn ejecutar(c: Arc<Compartido>, avisos_tx: Sender<Aviso>, avisos: Receiver<A
     let bandeja: TrayIcon = TrayIconBuilder::new()
         .with_menu(Box::new(menus.menu.clone()))
         .with_menu_on_left_click(false)
-        .with_tooltip("Micro con filtros")
+        .with_tooltip("Hyper Voice")
         .with_icon(icono(aspecto))
         .build()
         .expect("no se pudo crear el icono de la bandeja");
@@ -320,10 +320,10 @@ pub fn ejecutar(c: Arc<Compartido>, avisos_tx: Sender<Aviso>, avisos: Receiver<A
                 let _ = bandeja.set_icon(Some(icono(aspecto)));
             }
             let texto = match aspecto {
-                Aspecto::Activo => format!("Micro con filtros: {}", cfg.perfil().nombre),
-                Aspecto::Silenciado => format!("Micro con filtros: SILENCIADO ({})", cfg.perfil().nombre),
+                Aspecto::Activo => format!("Hyper Voice: {}", cfg.perfil().nombre),
+                Aspecto::Silenciado => format!("Hyper Voice: SILENCIADO ({})", cfg.perfil().nombre),
                 Aspecto::SinMicro => format!(
-                    "Micro con filtros: {}",
+                    "Hyper Voice: {}",
                     d.error_entrada.or(d.error_salida).unwrap_or_else(|| "abriendo dispositivos…".into())
                 ),
             };

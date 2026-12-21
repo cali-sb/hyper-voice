@@ -1,11 +1,13 @@
-# Micro con filtros
+# Hyper Voice
+
+*Vozarrón*, en inglés: los filtros de OBS para el micro, sin OBS. Antes se llamaba «mic-filtros».
 
 Sustituye a OBS para tener el micro con filtros en TeamSpeak (o en cualquier programa) sin
 tener OBS abierto. Captura el micro, le aplica los filtros y manda la voz a **CABLE Input**
 (VB-CABLE); los programas usan **CABLE Output** como micro.
 
 ```
-Focusrite «Analogue 1 + 2» → mic-filtros (ruido → puerta → compresor → limitador) → CABLE Input
+Focusrite «Analogue 1 + 2» → Hyper Voice (ruido → puerta → compresor → limitador) → CABLE Input
                                                                                     ↓
                                                TeamSpeak / OBS / Discord… ← CABLE Output
 ```
@@ -58,21 +60,21 @@ Las configuraciones de antes de los perfiles se convierten solas en el perfil «
 - **Bandeja:** clic izquierdo abre los ajustes; clic derecho, menú con silenciar, escucharme,
   cada filtro, arrancar con Windows y salir. Icono verde = activo, rojo = silenciado, gris = sin
   micro o sin CABLE (el motivo en el tooltip).
-- **Ajustes** (`mic-filtros.exe --ajustes`, proceso aparte): medidores de entrada y salida, lo
+- **Ajustes** (`hyper-voice.exe --ajustes`, proceso aparte): medidores de entrada y salida, lo
   que hace cada filtro en directo (probabilidad de voz, puerta abierta o cerrada, dB que quitan
   el compresor y el limitador), orden de los filtros, añadir o quitar, dispositivos, escucha y
   atajos. «Importar de OBS» copia el micro y los filtros de «Mic/Aux» de la colección activa.
 - **Escucharme:** manda la voz filtrada a unos cascos o altavoces, con su volumen.
 - **Atajos globales:** silenciar (por defecto `Ctrl+Alt+M`), escucharme y siguiente perfil.
-- **Stream Deck:** plugin `streamdeck/com.cali.micfiltros.sdPlugin` con cuatro acciones (Silenciar micro, Escucharme, Perfil —uno concreto o «Siguiente»— y
+- **Stream Deck:** plugin `streamdeck/com.cali.hypervoice.sdPlugin` con cuatro acciones (Silenciar micro, Escucharme, Perfil —uno concreto o «Siguiente»— y
   Filtro, por su posición en el perfil en uso). Las teclas muestran el
   estado real. Instalación: enlace de la carpeta en
   `%APPDATA%\Elgato\StreamDeck\Plugins` y reiniciar el Stream Deck:
-  `New-Item -ItemType Junction -Path "$env:APPDATA\Elgato\StreamDeck\Plugins\com.cali.micfiltros.sdPlugin" -Target "D:\IT\mic-filtros\streamdeck\com.cali.micfiltros.sdPlugin"`.
+  `New-Item -ItemType Junction -Path "$env:APPDATA\Elgato\StreamDeck\Plugins\com.cali.hypervoice.sdPlugin" -Target "D:\IT\hyper-voice\streamdeck\com.cali.hypervoice.sdPlugin"`.
   Las imágenes salen de `streamdeck/iconos.ps1`.
 
-Configuración en `%APPDATA%\mic-filtros\config.json` y registro en `mic-filtros.log` (misma
-carpeta). Arrancar con Windows = valor `MicFiltros` en `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+Configuración en `%APPDATA%\hyper-voice\config.json` y registro en `hyper-voice.log` (misma
+carpeta). Arrancar con Windows = valor `HyperVoice` en `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 
 ## API local (`http://127.0.0.1:47632`)
 
@@ -89,7 +91,7 @@ carpeta). Arrancar con Windows = valor `MicFiltros` en `HKCU\Software\Microsoft\
 | POST | `/api/perfil/siguiente` | |
 | POST | `/api/importar-obs` | al perfil en uso; `{"ruta": …, "fuente": …}` opcionales |
 
-Los POST exigen la cabecera `X-Mic-Filtros: 1` (una web no puede mandarla sin consulta previa,
+Los POST exigen la cabecera `X-Hyper-Voice: 1` (una web no puede mandarla sin consulta previa,
 que se rechaza) y solo se acepta `Host: 127.0.0.1:47632` o `localhost:47632`.
 
 ## Compilar e instalar
@@ -98,7 +100,7 @@ Rust (toolchain MSVC) y las Build Tools de Visual Studio con C++.
 
 ```powershell
 cargo test                                   # pruebas de los filtros
-powershell -ExecutionPolicy Bypass -File instalar.ps1   # compila y copia a %LOCALAPPDATA%\Programs\mic-filtros
+powershell -ExecutionPolicy Bypass -File instalar.ps1   # compila y copia a %LOCALAPPDATA%\Programs\hyper-voice
 ```
 
 ## Diseño

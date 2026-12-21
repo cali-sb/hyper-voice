@@ -1,5 +1,5 @@
 [package]
-name = "mic-filtros"
+name = "hyper-voice"
 version = "0.1.0"
 edition = "2024"
 description = "Micro con los filtros de OBS (ruido, puerta, compresor, limitador) sin OBS, desde la bandeja"

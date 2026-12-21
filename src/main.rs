@@ -1,8 +1,8 @@
-//! Micro con filtros: captura el micro, le aplica los filtros de OBS (eliminación de ruido,
+//! Hyper Voice: captura el micro, le aplica los filtros de OBS (eliminación de ruido,
 //! puerta, compresor, limitador) y manda la voz a «CABLE Input», sin OBS.
 //!
-//! `mic-filtros.exe`            → programa de la bandeja (motor de audio y API).
-//! `mic-filtros.exe --ajustes`  → ventana de ajustes (proceso aparte; al cerrarla no ocupa nada).
+//! `hyper-voice.exe`            → programa de la bandeja (motor de audio y API).
+//! `hyper-voice.exe --ajustes`  → ventana de ajustes (proceso aparte; al cerrarla no ocupa nada).
 
 #![windows_subsystem = "windows"]
 
@@ -38,10 +38,10 @@ fn unica(nombre: &str) -> bool {
 fn registro() {
     use simplelog::{ConfigBuilder, LevelFilter, WriteLogger};
     let _ = std::fs::create_dir_all(config::carpeta());
-    let ruta = config::carpeta().join("mic-filtros.log");
+    let ruta = config::carpeta().join("hyper-voice.log");
     // Se empieza de cero si pasa de 1 MB.
     if std::fs::metadata(&ruta).map(|m| m.len() > 1 << 20).unwrap_or(false) {
-        let _ = std::fs::rename(&ruta, config::carpeta().join("mic-filtros.log.1"));
+        let _ = std::fs::rename(&ruta, config::carpeta().join("hyper-voice.log.1"));
     }
     if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&ruta) {
         let mut cb = ConfigBuilder::new();
@@ -52,7 +52,7 @@ fn registro() {
 
 fn main() {
     if std::env::args().any(|a| a == "--ajustes") {
-        if !unica("Local\\mic-filtros-ajustes") {
+        if !unica("Local\\hyper-voice-ajustes") {
             // Ya está abierta: traerla delante.
             let t = ancho(ui::TITULO);
             unsafe {
@@ -68,13 +68,15 @@ fn main() {
         return;
     }
 
-    if !unica("Local\\mic-filtros") {
+    if !unica("Local\\hyper-voice") {
         // Ya está en la bandeja: abrir los ajustes.
         bandeja::abrir_ajustes();
         return;
     }
+    config::traer_carpeta_antigua();
     registro();
-    log::info!("arranca mic-filtros {}", env!("CARGO_PKG_VERSION"));
+    log::info!("arranca Hyper Voice {}", env!("CARGO_PKG_VERSION"));
+    inicio::traer_antiguo();
 
     let c = audio::Compartido::new(config::cargar());
     let (tx, rx) = channel();

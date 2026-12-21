@@ -1,12 +1,12 @@
 {
-  "Name": "Micro con filtros",
+  "Name": "Hyper Voice",
   "Version": "1.1.0.0",
   "Author": "cali",
-  "Description": "Silenciar el micro, escucharse, cambiar de perfil y activar o desactivar cada filtro del programa mic-filtros.",
+  "Description": "Silenciar el micro, escucharse, cambiar de perfil y activar o desactivar cada filtro del programa Hyper Voice.",
   "SDKVersion": 2,
   "CodePath": "plugin.html",
   "Icon": "images/plugin",
-  "Category": "Micro con filtros",
+  "Category": "Hyper Voice",
   "CategoryIcon": "images/category",
   "OS": [
     {
@@ -19,7 +19,7 @@
   },
   "Actions": [
     {
-      "UUID": "com.cali.micfiltros.silencio",
+      "UUID": "com.cali.hypervoice.silencio",
       "Name": "Silenciar micro",
       "Tooltip": "Silencia o reactiva el micro con filtros",
       "Icon": "images/action",
@@ -34,7 +34,7 @@
       ]
     },
     {
-      "UUID": "com.cali.micfiltros.escucha",
+      "UUID": "com.cali.hypervoice.escucha",
       "Name": "Escucharme",
       "Tooltip": "Oír la propia voz con los filtros",
       "Icon": "images/action",
@@ -49,7 +49,7 @@
       ]
     },
     {
-      "UUID": "com.cali.micfiltros.filtro",
+      "UUID": "com.cali.hypervoice.filtro",
       "Name": "Filtro",
       "Tooltip": "Activa o desactiva un filtro",
       "Icon": "images/action",
@@ -65,7 +65,7 @@
       ]
     },
     {
-      "UUID": "com.cali.micfiltros.perfil",
+      "UUID": "com.cali.hypervoice.perfil",
       "Name": "Perfil",
       "Tooltip": "Pasa a un perfil (o al siguiente)",
       "Icon": "images/action",

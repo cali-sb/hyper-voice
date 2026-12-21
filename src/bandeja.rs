@@ -201,6 +201,7 @@ pub fn ejecutar(c: Arc<Compartido>, avisos_tx: Sender<Aviso>, avisos: Receiver<A
     let mut cfg = c.config();
     let mut menus = construir_menu(&cfg);
     let mut aspecto = Aspecto::Activo;
+    let mut avisado_cable = false;
     let bandeja: TrayIcon = TrayIconBuilder::new()
         .with_menu(Box::new(menus.menu.clone()))
         .with_menu_on_left_click(false)
@@ -308,6 +309,12 @@ pub fn ejecutar(c: Arc<Compartido>, avisos_tx: Sender<Aviso>, avisos: Receiver<A
                 cfg = nueva;
             }
             let d = c.dispositivos.lock().unwrap().clone();
+            // Sin VB-CABLE no sale la voz a ningún sitio: se abre la ventana, que explica qué hacer.
+            if crate::audio::falta_cable(d.error_salida.as_deref()) && !avisado_cable {
+                avisado_cable = true;
+                log::warn!("falta VB-CABLE: se abren los ajustes");
+                abrir_ajustes();
+            }
             let nuevo_aspecto = if d.entrada.is_none() || d.salida.is_none() {
                 Aspecto::SinMicro
             } else if cfg.silenciado {

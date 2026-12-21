@@ -490,6 +490,15 @@ impl eframe::App for App {
             for (k, que) in [("error_entrada", "Micro"), ("error_salida", "Salida"), ("error_escucha", "Escucha")] {
                 if let Some(t) = disp[k].as_str() {
                     ui.colored_label(Color32::from_rgb(230, 120, 90), format!("{que}: {t}"));
+                    if k == "error_salida" && crate::audio::falta_cable(Some(t)) {
+                        ui.label("Hyper Voice manda la voz a «CABLE Input» y los programas (TeamSpeak, Discord, OBS…) la recogen en «CABLE Output», que hace de micro. Sin VB-CABLE la voz no llega a ningún sitio.");
+                        ui.horizontal(|ui| {
+                            if ui.button("Descargar VB-CABLE").clicked() {
+                                let _ = std::process::Command::new("explorer").arg(crate::audio::WEB_CABLE).spawn();
+                            }
+                            ui.label(RichText::new("Instalar VBCABLE_Setup_x64.exe como administrador y reiniciar el PC.").weak());
+                        });
+                    }
                 }
             }
             ui.separator();

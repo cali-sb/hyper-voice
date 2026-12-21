@@ -13,6 +13,13 @@ use wasapi::{Device, DeviceEnumerator, Direction, SampleType, StreamMode, WaveFo
 
 /// Nombre con el que se busca la salida si no se ha elegido otra.
 pub const NOMBRE_CABLE: &str = "CABLE Input (VB-Audio Virtual Cable)";
+/// Principio del error cuando no está VB-CABLE (la bandeja y la ventana lo reconocen por él).
+pub const FALTA_CABLE: &str = "Falta VB-CABLE";
+pub const WEB_CABLE: &str = "https://vb-audio.com/Cable/";
+
+pub fn falta_cable(error: Option<&str>) -> bool {
+    error.is_some_and(|e| e.starts_with(FALTA_CABLE))
+}
 
 /// Un `f32` no negativo en un `AtomicU32`: el orden de los bits coincide con el de los
 /// números, así que `fetch_max` sirve para guardar picos.
@@ -137,7 +144,8 @@ fn abrir(direccion: Direction, id: Option<&str>, buscar_cable: bool) -> anyhow::
                 return Ok(d);
             }
         }
-        anyhow::bail!("no se encuentra «{NOMBRE_CABLE}»: ¿está instalado VB-CABLE?");
+        // Nunca se cae a la salida por defecto: serían los altavoces y uno se oiría a sí mismo.
+        anyhow::bail!("{FALTA_CABLE}: instálalo (es gratis) y reinicia el PC");
     }
     Ok(en.get_default_device(direccion)?)
 }

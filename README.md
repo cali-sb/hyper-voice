@@ -14,17 +14,47 @@ Focusrite «Analogue 1 + 2» → Hyper Voice (ruido → puerta → compresor →
 
 ![Ventana de ajustes de Hyper Voice](docs/ajustes.png)
 
-## Descarga
+## Primeros pasos
 
-Es **portable**: un solo `hyper-voice.exe`, sin instalador. Se pone en cualquier carpeta y se
-arranca; la configuración se guarda en `%APPDATA%\hyper-voice`. Solo hace falta tener instalado
-[VB-CABLE](https://vb-audio.com/Cable/) (gratuito).
+Hyper Voice es **portable**: un solo `hyper-voice.exe`, sin instalador. Funciona en Windows 10 y
+11 de 64 bits. La configuración se guarda en `%APPDATA%\hyper-voice`.
 
-En [Releases](../../releases) están `hyper-voice.exe` y el plugin del Stream Deck
-(`com.cali.hypervoice.streamDeckPlugin`: doble clic para instalarlo). Windows 10 u 11 de 64 bits.
+1. **Instala VB-CABLE** (gratuito) desde [vb-audio.com/Cable](https://vb-audio.com/Cable/):
+   descomprime el zip, ejecuta `VBCABLE_Setup_x64.exe` como administrador, pulsa
+   *Install Driver* y **reinicia el PC**. Es lo único que se instala de verdad (más abajo,
+   por qué hace falta).
+2. **Descarga `hyper-voice.exe`** de la última versión en
+   [Releases](https://github.com/cali-sb/hyper-voice/releases/latest) y déjalo en una carpeta
+   fija, por ejemplo `%LOCALAPPDATA%\Programs\HyperVoice`. Ábrelo. Como no está firmado,
+   Windows puede avisar la primera vez: *Más información → Ejecutar de todas formas*.
+3. Aparece un **icono de micro en la bandeja** (junto al reloj): verde = funcionando, rojo =
+   silenciado, gris = falta algo. Un clic abre los ajustes; si falta VB-CABLE, se abren solos
+   y lo explican.
+4. En los ajustes, en **Perfil → Micro**, elige tu micro. Si va a la entrada 1 de una interfaz de
+   dos entradas (Focusrite, Behringer…), pon **Canales → Entrada 1**: el modo «Mono» hace la
+   media de las dos, como OBS, y baja la voz 6 dB.
+5. **Ajusta los filtros.** Los que trae son para un Shure SM7B en una Focusrite (el compresor
+   sube 9 dB); con otro micro pueden quedar fuertes. Si ya tenías filtros en OBS, pulsa
+   **Importar de OBS**. Si no, habla normal y mira el medidor de salida: que la voz quede en la
+   zona amarilla sin llegar al rojo.
+6. En **TeamSpeak, Discord, OBS…** elige **CABLE Output** como micrófono y apaga su supresión de
+   ruido propia (Krisp en Discord, por ejemplo) para no filtrar la voz dos veces.
+7. Opcional: **Arrancar con Windows** (al final de los ajustes; si luego mueves el exe, vuelve
+   a marcarlo), atajos de teclado (`Ctrl+Alt+M` silencia) y el plugin del Stream Deck
+   (`com.cali.hypervoice.streamDeckPlugin`, doble clic para instalarlo).
 
-«Arrancar con Windows» apunta a la ruta desde la que se marcó: si se mueve el exe, hay que
-volver a marcarlo.
+Para oírte a ti mismo con los filtros puestos, abre **Escucharme** y elige tus cascos.
+
+### Por qué hace falta VB-CABLE
+
+Para que TeamSpeak o Discord vean un micro nuevo, ese micro tiene que existir en Windows como
+dispositivo de audio, y eso solo lo puede crear un **driver**. Windows solo carga drivers
+firmados por Microsoft: hace falta una cuenta de empresa con un certificado EV, que cuesta
+unos cientos de euros al año. La única forma de evitarlo es poner Windows en *modo de prueba*,
+que baja la seguridad del sistema y que los antitrampas de los juegos (EasyAntiCheat, Vanguard…)
+no aceptan. VB-CABLE es un driver ya firmado que hace justo eso: un altavoz falso («CABLE Input»)
+conectado a un micro falso («CABLE Output»). Hyper Voice manda la voz al primero y los
+programas la recogen del segundo.
 
 ## Filtros iguales que en OBS
 

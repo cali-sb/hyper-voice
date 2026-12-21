@@ -43,7 +43,7 @@ Hyper Voice es **portable**: un solo `hyper-voice.exe`, sin instalador. Funciona
 3. Aparece un **icono de micro en la bandeja** (junto al reloj): verde = funcionando, rojo =
    silenciado, gris = falta algo. Un clic abre los ajustes; si falta VB-CABLE, se abren solos
    y lo explican.
-4. En los ajustes, en **Perfil → Micro**, elige tu micro. Si va a la entrada 1 de una interfaz de
+4. En los ajustes, abajo a la izquierda (**Entrada del perfil → Micro**), elige tu micro. Si va a la entrada 1 de una interfaz de
    dos entradas (Focusrite, Behringer…), pon **Canales → Entrada 1**: el modo «Mono» hace la
    media de las dos, como OBS, y baja la voz 6 dB.
 5. **Ajusta los filtros.** Los que trae son para un Shure SM7B en una Focusrite (el compresor
@@ -54,11 +54,12 @@ Hyper Voice es **portable**: un solo `hyper-voice.exe`, sin instalador. Funciona
    con **Escucharme**.
 6. En **TeamSpeak, Discord, OBS…** elige **CABLE Output** como micrófono y apaga su supresión de
    ruido propia (Krisp en Discord, por ejemplo) para no filtrar la voz dos veces.
-7. Opcional: **Arrancar con Windows** (al final de los ajustes; si luego mueves el exe, vuelve
-   a marcarlo), atajos de teclado (`Ctrl+Alt+M` silencia) y el plugin del Stream Deck
+7. Opcional: **Arrancar con Windows** (abajo a la derecha de los ajustes; si luego mueves el
+   exe, vuelve a marcarlo), atajos de teclado (`Ctrl+Alt+M` silencia) y el plugin del Stream Deck
    (`com.cali.hypervoice.streamDeckPlugin`, doble clic para instalarlo).
 
-Para oírte a ti mismo con los filtros puestos, abre **Escucharme** y elige tus cascos.
+Para oírte a ti mismo con los filtros puestos, enciende **Escucharme** (abajo a la derecha) y
+elige tus cascos.
 
 ### Por qué hace falta VB-CABLE
 
@@ -107,7 +108,7 @@ Con «Cambiar solo según el micro conectado» (activado por defecto):
 - al conectar un micro que tiene perfil, se pasa a ese perfil;
 - si se desconecta el micro del perfil activo, se pasa al primero de la lista cuyo micro esté
   conectado (un perfil con «Predeterminado de Windows» siempre cuenta como conectado). El
-  orden de la lista es la prioridad (botones Subir y Bajar).
+  orden de la lista es la prioridad (botones Subir y Bajar, junto al nombre del perfil).
 
 Elegir un perfil a mano (ventana, menú de la bandeja, atajo «siguiente perfil», Stream Deck)
 se respeta hasta el siguiente cambio de micros. Los micros se revisan cada 2 s.
@@ -119,10 +120,20 @@ Las configuraciones de antes de los perfiles se convierten solas en el perfil «
 - **Bandeja:** clic izquierdo abre los ajustes; clic derecho, menú con silenciar, escucharme,
   cada filtro, arrancar con Windows y salir. Icono verde = activo, rojo = silenciado, gris = sin
   micro o sin CABLE (el motivo en el tooltip).
-- **Ajustes** (`hyper-voice.exe --ajustes`, proceso aparte): medidores de entrada y salida, lo
-  que hace cada filtro en directo (probabilidad de voz, puerta abierta o cerrada, dB que quitan
-  el compresor y el limitador), orden de los filtros, añadir o quitar, dispositivos, escucha y
-  atajos. «Importar de OBS» copia el micro y los filtros de «Mic/Aux» de la colección activa.
+- **Ajustes** (`hyper-voice.exe --ajustes`, proceso aparte), una ventana apaisada:
+  - arriba, el botón de silencio, los medidores de entrada y salida y el perfil activo;
+  - en el centro, la cadena de filtros en columnas, en el orden en que pasa la voz (de
+    izquierda a derecha; con más de cuatro, la fila se desplaza). Cada filtro tiene su
+    interruptor, su nombre editable, el menú «•••» para moverlo o quitarlo, una gráfica, «Le
+    llega» y sus ajustes con los nombres de OBS;
+  - abajo, la entrada del perfil (nombre, prioridad, micro y canales), la salida y Escucharme;
+    en la barra de estado, los atajos y «Arrancar con Windows».
+
+  «Importar de OBS» copia el micro y los filtros de «Mic/Aux» de la colección activa.
+- **Gráficas:** la de la eliminación de ruido es la probabilidad de voz de RNNoise en los
+  últimos segundos. Las de la puerta, el compresor y el limitador son su curva de entrada y
+  salida (de −60 a 0 dB) con los umbrales en sus colores y un punto blanco en lo que le llega
+  ahora; abajo a la derecha, lo que está haciendo (abierta o cerrada, dB que quita).
 - **«Le llega»:** la puerta, el compresor y el limitador tienen su propio medidor con lo que
   entra en ellos (lo que comparan con su umbral; lo que llega a la puerta ya ha pasado por la
   eliminación de ruido) y sus umbrales marcados encima: en la puerta, raya roja = clausura (el

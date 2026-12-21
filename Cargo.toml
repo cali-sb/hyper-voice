@@ -1,6 +1,6 @@
 [package]
 name = "hyper-voice"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2024"
 description = "Micro con los filtros de OBS (ruido, puerta, compresor, limitador) sin OBS, desde la bandeja"
 license = "GPL-2.0-or-later"

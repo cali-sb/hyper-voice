@@ -628,7 +628,7 @@ fn grafica(ui: &mut egui::Ui, ancho: f32, tipo: &TipoFiltro, activo: bool, valor
             if activo {
                 punto(&p, db, if valor >= 0.5 { db } else { -60.0 });
             }
-            "Curva de la puerta: por debajo de la apertura (verde) no sale nada; por encima, la voz pasa tal cual. Una vez abierta, no se cierra hasta bajar de la clausura (roja). El punto es lo que le llega ahora."
+            "Curva de la puerta: por debajo de la apertura (verde) no sale nada; por encima, la voz pasa tal cual. Una vez abierta, no se cierra hasta bajar de la clausura (roja). El punto es tu nivel de entrada ahora."
         }
         TipoFiltro::Compresor { .. } | TipoFiltro::Limitador { .. } => {
             let (r, t, limitador) = match tipo {
@@ -644,9 +644,9 @@ fn grafica(ui: &mut egui::Ui, ancho: f32, tipo: &TipoFiltro, activo: bool, valor
                 punto(&p, db, curva(db));
             }
             if limitador {
-                "Curva del limitador: lo que pasa del umbral (azul) se queda en él. El punto es lo que le llega ahora."
+                "Curva del limitador: lo que pasa del umbral (azul) se queda en él. El punto es tu nivel de entrada ahora."
             } else {
-                "Curva del compresor: lo que pasa del umbral (azul) se reduce según la relación (la diagonal discontinua sería sin comprimir). No incluye la ganancia de salida. El punto es lo que le llega ahora."
+                "Curva del compresor: lo que pasa del umbral (azul) se reduce según la relación (la diagonal discontinua sería sin comprimir). No incluye la ganancia de salida. El punto es tu nivel de entrada ahora."
             }
         }
     };

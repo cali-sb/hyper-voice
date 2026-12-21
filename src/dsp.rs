@@ -253,7 +253,7 @@ impl Cadena {
     }
 
     /// Procesa un bloque de `BLOQUE` muestras y deja en `lecturas` lo de cada filtro
-    /// (`None` si está apagado) y en `niveles` el pico que le llega a cada uno (aunque esté
+    /// (`None` si está apagado) y en `niveles` el pico que entra en cada uno (aunque esté
     /// apagado): es lo que la puerta, el compresor y el limitador comparan con su umbral.
     pub fn procesar(&mut self, datos: &mut [f32], lecturas: &mut Vec<Option<Lectura>>, niveles: &mut Vec<f32>) {
         lecturas.clear();

@@ -2,7 +2,7 @@
 //! partir de tres medidas: silencio, los ruidos de siempre (teclado, clics, mechero…) sin
 //! hablar, y voz.
 //!
-//! Trabaja con lo que le llega a cada filtro (los picos de `/api/medidores/flujo`, unos 30 por
+//! Trabaja con lo que entra en cada filtro (los picos de `/api/medidores/flujo`, unos 30 por
 //! segundo), que es lo que cada uno compara con su umbral. Ojo: lo que entra en la puerta suele
 //! haber pasado ya por la eliminación de ruido, que deja el silencio casi a cero. Ahí la puerta
 //! sirve para cortar lo que RNNoise deja pasar (golpes y ruidos secos), así que sus umbrales
@@ -99,7 +99,7 @@ pub fn proponer(filtros: &[Filtro], m: &Medidas) -> Result<Propuesta, String> {
         let (v10, v50, v90) = (percentil(&voz, 0.1).unwrap(), percentil(&voz, 0.5).unwrap(), percentil(&voz, 0.9).unwrap());
         if p.resumen.is_empty() {
             p.resumen = format!(
-                "Lo que le llega a «{}»: silencio {}, ruidos sin hablar hasta {}, voz normal {}, voz fuerte {}.",
+                "Lo que entra en «{}»: silencio {}, ruidos sin hablar hasta {}, voz normal {}, voz fuerte {}.",
                 f.nombre,
                 nivel(silencio),
                 ruidos.map(nivel).unwrap_or_else(|| "sin medir".into()),
@@ -118,7 +118,7 @@ pub fn proponer(filtros: &[Filtro], m: &Medidas) -> Result<Propuesta, String> {
                 } else {
                     if ruidos.is_some_and(|r| r + 3.0 > techo) {
                         p.avisos.push(format!(
-                            "Algunos ruidos le llegan a «{}» casi tan fuertes como tu voz baja: la puerta no puede separarlos del todo y dejará pasar los más fuertes. Aleja el teclado del micro o acércate tú.",
+                            "Algunos ruidos entran en «{}» casi tan fuertes como tu voz baja: la puerta no puede separarlos del todo y dejará pasar los más fuertes. Aleja el teclado del micro o acércate tú.",
                             f.nombre
                         ));
                     }

@@ -138,8 +138,8 @@ Las configuraciones de antes de los perfiles se convierten solas en el perfil «
 - **Gráficas:** la de la eliminación de ruido es la probabilidad de voz de RNNoise en los
   últimos segundos. Las de la puerta, el compresor y el limitador son su curva de entrada y
   salida (de −60 a 0 dB) con los umbrales en sus colores (en la puerta, roja = clausura y verde =
-  apertura; en el compresor y el limitador, azul = umbral) y un punto blanco en lo que le llega
-  ahora; abajo a la derecha, lo que está haciendo (abierta o cerrada, dB que quita).
+  apertura; en el compresor y el limitador, azul = umbral) y un punto blanco en el nivel que
+  entra ahora; abajo a la derecha, lo que está haciendo (abierta o cerrada, dB que quita).
 - **Calibrar:** mide, a la entrada de cada filtro, el silencio (5 s), los ruidos de siempre sin
   hablar (8 s: teclado, clics, mechero, el vaso…) y la voz (10 s), y propone:
   - puerta: apertura por encima de esos ruidos y unos 16 dB por debajo de tu voz normal (sin
@@ -198,7 +198,7 @@ powershell -ExecutionPolicy Bypass -File instalar.ps1   # compila y copia a %LOC
   los dos dispositivos se separan.
 - Si se desenchufa algo, cada hilo reintenta cada 2 s.
 - La ventana de ajustes es otro proceso (egui con OpenGL): mientras está abierta usa unos
-  84 MB y el 8 % de un núcleo; cerrada no ocupa nada. Los medidores le llegan por una
+  84 MB y el 8 % de un núcleo; cerrada no ocupa nada. Los medidores se reciben por una
   conexión abierta, no con 30 peticiones por segundo. El programa de la bandeja ronda los
   20 MB de RAM y menos del 1 % de un núcleo (cifras en «Ligero»).
 

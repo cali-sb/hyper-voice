@@ -513,10 +513,9 @@ fn panel_filtro(ui: &mut egui::Ui, i: usize, n: usize, f: &mut Filtro, valor: f3
     let mut cambio = false;
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.set_width(ui.available_width());
+        // Primero lo de la derecha (botones y lectura) y luego, en el hueco que quede, lo de la
+        // izquierda: así el tipo se acorta con «…» en vez de quedar debajo de la lectura.
         ui.horizontal(|ui| {
-            cambio |= ui.checkbox(&mut f.activo, "").on_hover_text("Activar o desactivar el filtro").changed();
-            cambio |= ui.add(egui::TextEdit::singleline(&mut f.nombre).desired_width(170.0)).changed();
-            ui.label(RichText::new(f.tipo.nombre_tipo()).weak());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.small_button("Quitar").clicked() {
                     *borrar = Some(i);
@@ -528,6 +527,14 @@ fn panel_filtro(ui: &mut egui::Ui, i: usize, n: usize, f: &mut Filtro, valor: f3
                     *mover = Some((i, -1));
                 }
                 lectura(ui, &f.tipo, f.activo, valor);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    cambio |= ui.checkbox(&mut f.activo, "").on_hover_text("Activar o desactivar el filtro").changed();
+                    cambio |= ui.add(egui::TextEdit::singleline(&mut f.nombre).desired_width(170.0)).changed();
+                    // El tipo solo si el nombre no lo dice ya.
+                    if f.nombre.trim() != f.tipo.nombre_tipo() {
+                        ui.add(egui::Label::new(RichText::new(f.tipo.nombre_tipo()).weak()).truncate());
+                    }
+                });
             });
         });
         let id = ("filtro", i);
@@ -535,7 +542,7 @@ fn panel_filtro(ui: &mut egui::Ui, i: usize, n: usize, f: &mut Filtro, valor: f3
             le_llega(ui, &f.tipo, nivel);
             match &mut f.tipo {
             TipoFiltro::Ruido => {
-                ui.label(RichText::new("Método: RNNoise (buena calidad, más uso de CPU)").weak());
+                ui.label(RichText::new("Método: RNNoise").weak());
                 ui.end_row();
             }
             TipoFiltro::Puerta { umbral_cierre, umbral_apertura, ataque_ms, espera_ms, liberacion_ms } => {
@@ -810,12 +817,10 @@ impl eframe::App for App {
                     ui.colored_label(Color32::from_rgb(230, 120, 90), format!("{que}: {t}"));
                     if k == "error_salida" && crate::audio::falta_cable(Some(t)) {
                         ui.label("Hyper Voice manda la voz a «CABLE Input» y los programas (TeamSpeak, Discord, OBS…) la recogen en «CABLE Output», que hace de micro. Sin VB-CABLE la voz no llega a ningún sitio.");
-                        ui.horizontal(|ui| {
-                            if ui.button("Descargar VB-CABLE").clicked() {
-                                let _ = std::process::Command::new("explorer").arg(crate::audio::WEB_CABLE).spawn();
-                            }
-                            ui.label(RichText::new("Instalar VBCABLE_Setup_x64.exe como administrador y reiniciar el PC.").weak());
-                        });
+                        if ui.button("Descargar VB-CABLE").clicked() {
+                            let _ = std::process::Command::new("explorer").arg(crate::audio::WEB_CABLE).spawn();
+                        }
+                        ui.label(RichText::new("Instalar VBCABLE_Setup_x64.exe como administrador y reiniciar el PC.").weak());
                     }
                 }
             }
@@ -916,7 +921,7 @@ impl eframe::App for App {
                             let _ = self.ordenes.send(Orden::Dispositivos);
                         }
                     });
-                    ui.label(RichText::new("En TeamSpeak (y en OBS, si quieres la voz en el directo) el micro es «CABLE Output».").weak());
+                    ui.label(RichText::new("Dispositivo de entrada para aplicaciones: CABLE Output").weak());
                 });
 
                 ui.add_space(6.0);

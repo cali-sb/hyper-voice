@@ -69,9 +69,9 @@ pub fn importar(base: &Config, ruta: Option<&str>, fuente: Option<&str>) -> anyh
     let mut avisos = Vec::new();
     let mut cfg = base.clone();
     let id = src.pointer("/settings/device_id").and_then(Value::as_str).unwrap_or("default");
-    cfg.entrada = if id == "default" { None } else { Some(id.to_string()) };
+    cfg.perfil_mut().entrada = if id == "default" { None } else { Some(id.to_string()) };
     let flags = src.get("flags").and_then(Value::as_u64).unwrap_or(0);
-    cfg.canales = Canales::MonoObs;
+    cfg.perfil_mut().canales = Canales::MonoObs;
     if flags & 2 == 0 {
         avisos.push("En OBS la fuente no tiene «Mono»: aquí siempre se trabaja en mono (media de los canales).".into());
     }
@@ -131,7 +131,7 @@ pub fn importar(base: &Config, ruta: Option<&str>, fuente: Option<&str>) -> anyh
         filtros.truncate(crate::audio::MAX_FILTROS);
         avisos.push(format!("Solo se importan los {} primeros filtros.", crate::audio::MAX_FILTROS));
     }
-    cfg.filtros = filtros;
+    cfg.perfil_mut().filtros = filtros;
     cfg.acotar();
     Ok(Importado { config: cfg, avisos, origen: format!("«{nombre_fuente}» de {}", ruta.display()) })
 }

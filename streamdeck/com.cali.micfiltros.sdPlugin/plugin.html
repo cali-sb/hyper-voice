@@ -9,7 +9,7 @@ const keys = new Map();    // contexto -> { action, settings }
 const painted = new Map(); // contexto -> firma de lo dibujado, para no repintar igual
 let socket, estado = null;
 
-const tipo = (action) => action.split(".").pop(); // silencio | escucha | filtro
+const tipo = (action) => action.split(".").pop(); // silencio | escucha | filtro | perfil
 
 // Qué muestra cada tecla: [línea de arriba, línea grande, color de fondo, estado 0/1].
 function aspecto(k) {
@@ -22,9 +22,16 @@ function aspecto(k) {
       return c.escucha.activa ? ["Escucharme", "SÍ", "#2a6fb0", 1] : ["Escucharme", "no", "#3c3c3c", 0];
     case "filtro": {
       const i = Number(k.settings.filtro ?? -1);
-      const f = c.filtros[i];
+      const f = c.perfiles[c.activo].filtros[i];
       if (!f) return ["Filtro", "elegir…", "#3c3c3c", 0];
       return f.activo ? [f.nombre, "ON", "#2ea05a", 0] : [f.nombre, "OFF", "#4a4a4a", 1];
+    }
+    case "perfil": {
+      const elegido = k.settings.perfil ?? "siguiente";
+      if (elegido === "siguiente") return ["Perfil", c.perfiles[c.activo].nombre, "#2a6fb0", 0];
+      const p = c.perfiles[Number(elegido)];
+      if (!p) return ["Perfil", "elegir…", "#3c3c3c", 0];
+      return Number(elegido) === c.activo ? [p.nombre, "EN USO", "#2a6fb0", 1] : [p.nombre, "", "#3c3c3c", 0];
     }
   }
   return ["", "", "#000", 0];
@@ -137,15 +144,25 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent) {
           if (i >= 0) ok = await orden(`filtro/${i}/alternar`);
           break;
         }
+        case "perfil": {
+          const elegido = k.settings.perfil ?? "siguiente";
+          ok = await orden(elegido === "siguiente" ? "perfil/siguiente" : `perfil/${Number(elegido)}/activar`);
+          break;
+        }
       }
       if (!ok) socket.send(JSON.stringify({ event: "showAlert", context: m.context }));
       painted.delete(m.context); // El Stream Deck cambia de estado solo al pulsar: se repinta.
       pintar(m.context);
     } else if (m.event === "sendToPlugin" && m.payload.get === "filtros") {
       // El panel de ajustes de la tecla pide la lista de filtros a través del plugin.
-      const filtros = estado ? estado.config.filtros.map((f) => f.nombre) : null;
+      const filtros = estado ? estado.config.perfiles[estado.config.activo].filtros.map((f) => f.nombre) : null;
       socket.send(JSON.stringify({
         event: "sendToPropertyInspector", action: m.action, context: m.context, payload: { filtros },
+      }));
+    } else if (m.event === "sendToPlugin" && m.payload.get === "perfiles") {
+      const perfiles = estado ? estado.config.perfiles.map((p) => p.nombre) : null;
+      socket.send(JSON.stringify({
+        event: "sendToPropertyInspector", action: m.action, context: m.context, payload: { perfiles },
       }));
     }
   };

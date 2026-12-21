@@ -146,30 +146,30 @@ pub struct Atajos {
     /// Formato de `global-hotkey`, p. ej. `Ctrl+Alt+M`. Vacío = sin atajo.
     pub silencio: String,
     pub escucha: String,
+    /// Pasa al siguiente perfil.
+    pub perfil: String,
 }
 
+pub const MAX_PERFILES: usize = 32;
+
+/// Un micro con sus filtros.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
-pub struct Config {
+pub struct Perfil {
+    pub nombre: String,
     /// Id de WASAPI del micro (el mismo que guarda OBS); `None` = el predeterminado.
     pub entrada: Option<String>,
     pub canales: Canales,
-    /// Id del dispositivo al que se manda la voz; `None` = buscar «CABLE Input».
-    pub salida: Option<String>,
-    pub silenciado: bool,
     pub filtros: Vec<Filtro>,
-    pub escucha: Escucha,
-    pub atajos: Atajos,
 }
 
-impl Default for Config {
+impl Default for Perfil {
     /// Lo que tenía OBS el 21/12/2026 en «Mic/Aux» de la colección «Principal».
     fn default() -> Self {
-        Config {
+        Perfil {
+            nombre: "Micro principal".into(),
             entrada: None,
             canales: Canales::MonoObs,
-            salida: None,
-            silenciado: false,
             filtros: vec![
                 Filtro { nombre: "Eliminación de ruido".into(), activo: true, tipo: TipoFiltro::Ruido },
                 Filtro {
@@ -200,18 +200,64 @@ impl Default for Config {
                     tipo: TipoFiltro::Limitador { umbral: -3.0, liberacion_ms: 60 },
                 },
             ],
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Config {
+    pub perfiles: Vec<Perfil>,
+    /// Índice del perfil en uso.
+    pub activo: usize,
+    /// Cambiar de perfil solo al conectar o desconectar micros.
+    pub automatico: bool,
+    /// Id del dispositivo al que se manda la voz; `None` = buscar «CABLE Input».
+    pub salida: Option<String>,
+    pub silenciado: bool,
+    pub escucha: Escucha,
+    pub atajos: Atajos,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            perfiles: vec![Perfil::default()],
+            activo: 0,
+            automatico: true,
+            salida: None,
+            silenciado: false,
             escucha: Escucha::default(),
-            atajos: Atajos { silencio: "Ctrl+Alt+M".into(), escucha: String::new() },
+            atajos: Atajos { silencio: "Ctrl+Alt+M".into(), escucha: String::new(), perfil: String::new() },
         }
     }
 }
 
 impl Config {
+    pub fn perfil(&self) -> &Perfil {
+        &self.perfiles[self.activo.min(self.perfiles.len().saturating_sub(1))]
+    }
+
+    pub fn perfil_mut(&mut self) -> &mut Perfil {
+        let i = self.activo.min(self.perfiles.len().saturating_sub(1));
+        &mut self.perfiles[i]
+    }
+
     pub fn acotar(&mut self) {
-        for f in &mut self.filtros {
-            f.tipo.acotar();
-            if f.nombre.trim().is_empty() {
-                f.nombre = f.tipo.nombre_tipo().into();
+        if self.perfiles.is_empty() {
+            self.perfiles.push(Perfil::default());
+        }
+        self.perfiles.truncate(MAX_PERFILES);
+        self.activo = self.activo.min(self.perfiles.len() - 1);
+        for (i, p) in self.perfiles.iter_mut().enumerate() {
+            if p.nombre.trim().is_empty() {
+                p.nombre = format!("Perfil {}", i + 1);
+            }
+            for f in &mut p.filtros {
+                f.tipo.acotar();
+                if f.nombre.trim().is_empty() {
+                    f.nombre = f.tipo.nombre_tipo().into();
+                }
             }
         }
         let (a, b) = rangos::ESCUCHA_DB;
@@ -223,7 +269,7 @@ impl Config {
 
     /// Lo que obliga a reabrir los dispositivos al cambiar.
     pub fn misma_ruta(&self, otra: &Config) -> bool {
-        self.entrada == otra.entrada
+        self.perfil().entrada == otra.perfil().entrada
             && self.salida == otra.salida
             && self.escucha.dispositivo == otra.escucha.dispositivo
     }
@@ -238,9 +284,29 @@ fn ruta() -> PathBuf {
     carpeta().join("config.json")
 }
 
+/// Las configuraciones de antes de los perfiles tenían `entrada`, `canales` y `filtros`
+/// sueltos: pasan a ser el primer perfil.
+fn migrar(mut v: serde_json::Value) -> serde_json::Value {
+    if let Some(o) = v.as_object_mut() {
+        if !o.contains_key("perfiles") && o.contains_key("filtros") {
+            let mut p = serde_json::Map::new();
+            p.insert("nombre".into(), "Micro principal".into());
+            for k in ["entrada", "canales", "filtros"] {
+                if let Some(x) = o.remove(k) {
+                    p.insert(k.into(), x);
+                }
+            }
+            o.insert("perfiles".into(), serde_json::Value::Array(vec![p.into()]));
+            o.insert("activo".into(), 0.into());
+            log::info!("configuración antigua pasada a un perfil");
+        }
+    }
+    v
+}
+
 pub fn cargar() -> Config {
     match std::fs::read_to_string(ruta()) {
-        Ok(texto) => match serde_json::from_str::<Config>(&texto) {
+        Ok(texto) => match serde_json::from_str::<serde_json::Value>(&texto).and_then(|v| serde_json::from_value::<Config>(migrar(v))) {
             Ok(mut c) => {
                 c.acotar();
                 c
@@ -265,5 +331,27 @@ pub fn guardar(c: &Config) {
         .and_then(|_| std::fs::rename(&tmp, ruta()));
     if let Err(e) = res {
         log::error!("no se pudo guardar la configuración: {e}");
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn migra_la_configuracion_sin_perfiles() {
+        let viejo = serde_json::json!({
+            "entrada": "{0.0.1.00000000}.{abc}",
+            "canales": "entrada1",
+            "silenciado": true,
+            "filtros": [{"nombre": "Limitador", "activo": false, "tipo": "limitador", "umbral": -3.0, "liberacion_ms": 60}]
+        });
+        let c: Config = serde_json::from_value(migrar(viejo)).unwrap();
+        assert_eq!(c.perfiles.len(), 1);
+        assert_eq!(c.perfil().entrada.as_deref(), Some("{0.0.1.00000000}.{abc}"));
+        assert_eq!(c.perfil().canales, Canales::Entrada1);
+        assert_eq!(c.perfil().filtros.len(), 1);
+        assert!(c.silenciado);
+        assert!(c.automatico);
     }
 }

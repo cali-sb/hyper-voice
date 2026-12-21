@@ -214,7 +214,7 @@ fn hilo_captura(c: Arc<Compartido>, mut cable: Producer<f32>, mut escucha: Produ
 
 fn captura(c: &Compartido, ruta: u64, cable: &mut Producer<f32>, escucha: &mut Producer<f32>) -> anyhow::Result<()> {
     let mut cfg = c.config();
-    let dispositivo = abrir(Direction::Capture, cfg.entrada.as_deref(), false)?;
+    let dispositivo = abrir(Direction::Capture, cfg.perfil().entrada.as_deref(), false)?;
     let nombre = dispositivo.get_friendlyname().unwrap_or_default();
     let mut cliente = dispositivo.get_iaudioclient()?;
     let canales = cliente.get_mixformat()?.get_nchannels().max(1) as usize;
@@ -235,7 +235,8 @@ fn captura(c: &Compartido, ruta: u64, cable: &mut Producer<f32>, escucha: &mut P
         d.error_entrada = None;
     });
 
-    let mut cadena = Cadena::new(&cfg.filtros);
+    let mut cadena = Cadena::new(&cfg.perfil().filtros);
+    let mut modo = cfg.perfil().canales;
     let mut version = c.version();
     let mut bytes: Vec<u8> = Vec::new();
     let mut pendiente: Vec<f32> = Vec::with_capacity(BLOQUE * 8);
@@ -252,7 +253,8 @@ fn captura(c: &Compartido, ruta: u64, cable: &mut Producer<f32>, escucha: &mut P
             if v != version {
                 version = v;
                 cfg = c.config();
-                cadena.ajustar(&cfg.filtros);
+                cadena.ajustar(&cfg.perfil().filtros);
+                modo = cfg.perfil().canales;
             }
             if evento.wait_for_event(500).is_err() {
                 esperas_vacias += 1;
@@ -274,7 +276,7 @@ fn captura(c: &Compartido, ruta: u64, cable: &mut Producer<f32>, escucha: &mut P
                 let muestras = &bytes[..leidos as usize * canales * 4];
                 for trama in muestras.chunks_exact(canales * 4) {
                     let canal = |i: usize| f32::from_le_bytes(trama[i * 4..i * 4 + 4].try_into().unwrap());
-                    let v = match cfg.canales {
+                    let v = match modo {
                         // downmix_to_mono_planar de libobs: suma y divide entre los canales.
                         Canales::MonoObs => (0..canales).map(canal).sum::<f32>() / canales as f32,
                         Canales::Entrada1 => canal(0),

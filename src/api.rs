@@ -6,7 +6,7 @@
 //! silenciar ni cambiar nada. Leer el estado (GET) no lo deja leer el navegador (sin CORS).
 
 use crate::audio::{self, Compartido, MAX_FILTROS};
-use crate::config::{self, Config};
+use crate::config::{self, Config, MAX_PERFILES};
 use crate::obs;
 use serde_json::{Value, json};
 use std::io::Read;
@@ -89,11 +89,11 @@ fn atender(c: &Compartido, bandeja: &Sender<Aviso>, mut p: Request) {
                 Err((415, "hace falta Content-Type: application/json".into()))
             } else {
                 match serde_json::from_str::<Config>(&cuerpo) {
-                    Ok(nueva) if nueva.filtros.len() <= MAX_FILTROS => {
+                    Ok(nueva) if nueva.perfiles.len() <= MAX_PERFILES && nueva.perfiles.iter().all(|p| p.filtros.len() <= MAX_FILTROS) => {
                         aplicar(c, bandeja, |cfg| *cfg = nueva);
                         Ok(estado(c))
                     }
-                    Ok(_) => Err((400, format!("como mucho {MAX_FILTROS} filtros"))),
+                    Ok(_) => Err((400, format!("como mucho {MAX_PERFILES} perfiles y {MAX_FILTROS} filtros en cada uno"))),
                     Err(e) => Err((400, format!("configuración no válida: {e}"))),
                 }
             }
@@ -117,15 +117,26 @@ fn atender(c: &Compartido, bandeja: &Sender<Aviso>, mut p: Request) {
             Ok(estado(c))
         }
         (Method::Post, ["api", "filtro", indice, "alternar"]) => match indice.parse::<usize>() {
-            Ok(i) if i < c.config().filtros.len() => {
+            Ok(i) if i < c.config().perfil().filtros.len() => {
                 aplicar(c, bandeja, |cfg| {
-                    if let Some(f) = cfg.filtros.get_mut(i) {
+                    if let Some(f) = cfg.perfil_mut().filtros.get_mut(i) {
                         f.activo = !f.activo;
                     }
                 });
                 Ok(estado(c))
             }
             _ => Err((404, "no hay ese filtro".into())),
+        },
+        (Method::Post, ["api", "perfil", "siguiente"]) => {
+            aplicar(c, bandeja, siguiente_perfil);
+            Ok(estado(c))
+        }
+        (Method::Post, ["api", "perfil", indice, "activar"]) => match indice.parse::<usize>() {
+            Ok(i) if i < c.config().perfiles.len() => {
+                aplicar(c, bandeja, |cfg| cfg.activo = i);
+                Ok(estado(c))
+            }
+            _ => Err((404, "no hay ese perfil".into())),
         },
         (Method::Post, ["api", "importar-obs"]) => {
             let v: Value = serde_json::from_str(&cuerpo).unwrap_or(Value::Null);
@@ -146,6 +157,10 @@ fn atender(c: &Compartido, bandeja: &Sender<Aviso>, mut p: Request) {
         Ok(v) => responder(p, 200, v),
         Err((codigo, texto)) => responder(p, codigo, json!({"error": texto})),
     }
+}
+
+pub fn siguiente_perfil(cfg: &mut Config) {
+    cfg.activo = (cfg.activo + 1) % cfg.perfiles.len().max(1);
 }
 
 /// Cambia la configuración, la guarda y avisa a todos (audio, bandeja y quien espere).
@@ -191,7 +206,7 @@ pub fn estado(c: &Compartido) -> Value {
 /// Picos desde la lectura anterior (la ventana pregunta unas 30 veces por segundo).
 fn medidores(c: &Compartido) -> Value {
     let m = &c.medidores;
-    let n = c.config.lock().unwrap().filtros.len().min(MAX_FILTROS);
+    let n = c.config.lock().unwrap().perfil().filtros.len().min(MAX_FILTROS);
     let filtros: Vec<f32> = (0..n).map(|i| m.filtros[i].tomar()).collect();
     json!({
         "entrada": m.entrada.tomar(),

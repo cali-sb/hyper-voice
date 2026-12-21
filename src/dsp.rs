@@ -317,7 +317,7 @@ mod pruebas {
     #[test]
     fn cadena_por_defecto_no_da_nan() {
         let cfg = Config::default();
-        let mut cadena = Cadena::new(&cfg.filtros);
+        let mut cadena = Cadena::new(&cfg.perfil().filtros);
         let mut lect = Vec::new();
         let mut silencio = vec![0.0f32; BLOQUE];
         for _ in 0..50 {

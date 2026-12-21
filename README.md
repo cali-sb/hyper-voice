@@ -35,6 +35,24 @@ Diferencias conscientes con OBS:
 - Sin «fuente de atenuación» (sidechain) en el compresor ni Speex/NVIDIA en el ruido.
 - Siempre a 48 kHz (la frecuencia de OBS); Windows convierte si el micro va a otra.
 
+## Perfiles
+
+Cada perfil es un micro con sus canales y sus filtros; la salida (CABLE), el silencio, la
+escucha y los atajos son comunes. «Nuevo» copia el perfil actual (con el micro predeterminado)
+para ajustarlo al otro micro.
+
+Con «Cambiar solo según el micro conectado» (activado por defecto):
+
+- al conectar un micro que tiene perfil, se pasa a ese perfil;
+- si se desconecta el micro del perfil activo, se pasa al primero de la lista cuyo micro esté
+  conectado (un perfil con «Predeterminado de Windows» siempre cuenta como conectado). El
+  orden de la lista es la prioridad (botones Subir y Bajar).
+
+Elegir un perfil a mano (ventana, menú de la bandeja, atajo «siguiente perfil», Stream Deck)
+se respeta hasta el siguiente cambio de micros. Los micros se revisan cada 2 s.
+
+Las configuraciones de antes de los perfiles se convierten solas en el perfil «Micro principal».
+
 ## Uso
 
 - **Bandeja:** clic izquierdo abre los ajustes; clic derecho, menú con silenciar, escucharme,
@@ -45,9 +63,9 @@ Diferencias conscientes con OBS:
   el compresor y el limitador), orden de los filtros, añadir o quitar, dispositivos, escucha y
   atajos. «Importar de OBS» copia el micro y los filtros de «Mic/Aux» de la colección activa.
 - **Escucharme:** manda la voz filtrada a unos cascos o altavoces, con su volumen.
-- **Atajos globales:** silenciar (por defecto `Ctrl+Alt+M`) y escucharme.
-- **Stream Deck:** plugin `streamdeck/com.cali.micfiltros.sdPlugin` con tres acciones
-  (Silenciar micro, Escucharme y Filtro, que se elige en la tecla). Las teclas muestran el
+- **Atajos globales:** silenciar (por defecto `Ctrl+Alt+M`), escucharme y siguiente perfil.
+- **Stream Deck:** plugin `streamdeck/com.cali.micfiltros.sdPlugin` con cuatro acciones (Silenciar micro, Escucharme, Perfil —uno concreto o «Siguiente»— y
+  Filtro, por su posición en el perfil en uso). Las teclas muestran el
   estado real. Instalación: enlace de la carpeta en
   `%APPDATA%\Elgato\StreamDeck\Plugins` y reiniciar el Stream Deck:
   `New-Item -ItemType Junction -Path "$env:APPDATA\Elgato\StreamDeck\Plugins\com.cali.micfiltros.sdPlugin" -Target "D:\IT\mic-filtros\streamdeck\com.cali.micfiltros.sdPlugin"`.
@@ -66,8 +84,10 @@ carpeta). Arrancar con Windows = valor `MicFiltros` en `HKCU\Software\Microsoft\
 | POST | `/api/config` | configuración completa (JSON) |
 | POST | `/api/silencio/{alternar,activar,desactivar}` | |
 | POST | `/api/escucha/alternar` | |
-| POST | `/api/filtro/{n}/alternar` | `n` empieza en 0 |
-| POST | `/api/importar-obs` | `{"ruta": …, "fuente": …}` opcionales |
+| POST | `/api/filtro/{n}/alternar` | filtro `n` del perfil en uso (desde 0) |
+| POST | `/api/perfil/{n}/activar` | desde 0 |
+| POST | `/api/perfil/siguiente` | |
+| POST | `/api/importar-obs` | al perfil en uso; `{"ruta": …, "fuente": …}` opcionales |
 
 Los POST exigen la cabecera `X-Mic-Filtros: 1` (una web no puede mandarla sin consulta previa,
 que se rechaza) y solo se acepta `Host: 127.0.0.1:47632` o `localhost:47632`.

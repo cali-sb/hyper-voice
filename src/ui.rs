@@ -4,7 +4,7 @@
 use crate::api::PUERTO;
 use crate::audio::{InfoDispositivo, MAX_FILTROS, NOMBRE_CABLE};
 use crate::bandeja::{Aspecto, pixeles};
-use crate::config::{Canales, Config, Filtro, TipoFiltro, rangos};
+use crate::config::{Canales, Config, Filtro, MAX_PERFILES, TipoFiltro, rangos};
 use crate::inicio;
 use eframe::egui::{self, Color32, RichText};
 use serde_json::Value;
@@ -107,6 +107,8 @@ struct App {
     arranque: bool,
     atajo_silencio: String,
     atajo_escucha: String,
+    atajo_perfil: String,
+    confirmar_borrar: bool,
 }
 
 impl App {
@@ -189,6 +191,8 @@ impl App {
             arranque: inicio::activo(),
             atajo_silencio: String::new(),
             atajo_escucha: String::new(),
+            atajo_perfil: String::new(),
+            confirmar_borrar: false,
         }
     }
 }
@@ -438,6 +442,7 @@ impl eframe::App for App {
                     if self.cfg.as_ref() != Some(c) {
                         self.atajo_silencio = c.atajos.silencio.clone();
                         self.atajo_escucha = c.atajos.escucha.clone();
+                        self.atajo_perfil = c.atajos.perfil.clone();
                         self.cfg = Some(c.clone());
                     }
                 }
@@ -490,34 +495,95 @@ impl eframe::App for App {
             ui.separator();
 
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                egui::CollapsingHeader::new(RichText::new("Dispositivos").strong()).default_open(true).show(ui, |ui| {
-                    egui::Grid::new("disp").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                egui::CollapsingHeader::new(RichText::new("Perfil").strong()).default_open(true).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let actual = cfg.perfil().nombre.clone();
+                        egui::ComboBox::from_id_salt("perfil").width(220.0).selected_text(actual).show_ui(ui, |ui| {
+                            for i in 0..cfg.perfiles.len() {
+                                let nombre = cfg.perfiles[i].nombre.clone();
+                                if ui.selectable_label(i == cfg.activo, nombre).clicked() && i != cfg.activo {
+                                    cfg.activo = i;
+                                    self.medidores.2.clear();
+                                    cambio = true;
+                                }
+                            }
+                        });
+                        if ui.add_enabled(cfg.perfiles.len() < MAX_PERFILES, egui::Button::new("Nuevo")).on_hover_text("Copia del perfil actual, para otro micro").clicked() {
+                            let mut nuevo = cfg.perfil().clone();
+                            nuevo.nombre = format!("Perfil {}", cfg.perfiles.len() + 1);
+                            nuevo.entrada = None;
+                            cfg.perfiles.push(nuevo);
+                            cfg.activo = cfg.perfiles.len() - 1;
+                            self.medidores.2.clear();
+                            cambio = true;
+                        }
+                        let a = cfg.activo;
+                        if ui.add_enabled(a > 0, egui::Button::new("Subir")).on_hover_text("Más prioridad al cambiar solo").clicked() {
+                            cfg.perfiles.swap(a, a - 1);
+                            cfg.activo = a - 1;
+                            cambio = true;
+                        }
+                        if ui.add_enabled(a + 1 < cfg.perfiles.len(), egui::Button::new("Bajar")).clicked() {
+                            cfg.perfiles.swap(a, a + 1);
+                            cfg.activo = a + 1;
+                            cambio = true;
+                        }
+                        if self.confirmar_borrar {
+                            ui.label("¿Borrar?");
+                            if ui.button("Sí").clicked() {
+                                cfg.perfiles.remove(a);
+                                cfg.activo = a.saturating_sub(1);
+                                self.medidores.2.clear();
+                                self.confirmar_borrar = false;
+                                cambio = true;
+                            }
+                            if ui.button("No").clicked() {
+                                self.confirmar_borrar = false;
+                            }
+                        } else if ui.add_enabled(cfg.perfiles.len() > 1, egui::Button::new("Borrar")).clicked() {
+                            self.confirmar_borrar = true;
+                        }
+                    });
+                    egui::Grid::new("perfil_datos").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                        let p = cfg.perfil_mut();
+                        ui.label("Nombre");
+                        cambio |= ui.add(egui::TextEdit::singleline(&mut p.nombre).desired_width(220.0)).changed();
+                        ui.end_row();
                         ui.label("Micro");
-                        cambio |= elegir_dispositivo(ui, "entrada", &entradas, &mut cfg.entrada, "Predeterminado de Windows");
+                        cambio |= elegir_dispositivo(ui, "entrada", &entradas, &mut p.entrada, "Predeterminado de Windows");
                         ui.end_row();
                         ui.label("Canales");
                         egui::ComboBox::from_id_salt("canales")
-                            .selected_text(match cfg.canales {
+                            .selected_text(match p.canales {
                                 Canales::MonoObs => "Mono (media de canales, como OBS)",
                                 Canales::Entrada1 => "Solo la entrada 1",
                                 Canales::Entrada2 => "Solo la entrada 2",
                             })
                             .show_ui(ui, |ui| {
-                                cambio |= ui.selectable_value(&mut cfg.canales, Canales::MonoObs, "Mono (media de canales, como OBS)").changed();
-                                cambio |= ui.selectable_value(&mut cfg.canales, Canales::Entrada1, "Solo la entrada 1 (+6 dB respecto a OBS si la 2 está vacía)").changed();
-                                cambio |= ui.selectable_value(&mut cfg.canales, Canales::Entrada2, "Solo la entrada 2").changed();
+                                cambio |= ui.selectable_value(&mut p.canales, Canales::MonoObs, "Mono (media de canales, como OBS)").changed();
+                                cambio |= ui.selectable_value(&mut p.canales, Canales::Entrada1, "Solo la entrada 1 (+6 dB respecto a OBS si la 2 está vacía)").changed();
+                                cambio |= ui.selectable_value(&mut p.canales, Canales::Entrada2, "Solo la entrada 2").changed();
                             });
                         ui.end_row();
+                    });
+                    cambio |= ui
+                        .checkbox(&mut cfg.automatico, "Cambiar solo según el micro conectado")
+                        .on_hover_text("Al conectar un micro con perfil se pasa a ese perfil; si se desconecta el del perfil activo, al primero de la lista cuyo micro esté conectado («Predeterminado de Windows» siempre lo está).")
+                        .changed();
+                    if let Some(n) = disp["entrada"].as_str() {
+                        ui.label(RichText::new(format!("Abierto: {n}")).weak());
+                    }
+                });
+
+                egui::CollapsingHeader::new(RichText::new("Salida").strong()).default_open(true).show(ui, |ui| {
+                    egui::Grid::new("disp").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                         ui.label("Mandar a");
                         cambio |= elegir_dispositivo(ui, "salida", &salidas, &mut cfg.salida, &format!("{NOMBRE_CABLE} (automático)"));
                         ui.end_row();
                     });
                     ui.horizontal(|ui| {
-                        if ui.small_button("Actualizar lista").clicked() {
+                        if ui.small_button("Actualizar lista de dispositivos").clicked() {
                             let _ = self.ordenes.send(Orden::Dispositivos);
-                        }
-                        if let Some(n) = disp["entrada"].as_str() {
-                            ui.label(RichText::new(format!("Abierto: {n}")).weak());
                         }
                     });
                     ui.label(RichText::new("En TeamSpeak (y en OBS, si quieres la voz en el directo) el micro es «CABLE Output».").weak());
@@ -525,17 +591,17 @@ impl eframe::App for App {
 
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Filtros").strong().size(15.0));
+                    ui.label(RichText::new(format!("Filtros de «{}»", cfg.perfil().nombre)).strong().size(15.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Importar de OBS").on_hover_text("Copia el micro y los filtros de «Mic/Aux» de la colección de escenas activa de OBS").clicked() {
+                        if ui.button("Importar de OBS").on_hover_text("Copia el micro y los filtros de «Mic/Aux» de la colección de escenas activa de OBS a este perfil").clicked() {
                             let _ = self.ordenes.send(Orden::Importar);
                         }
-                        ui.add_enabled_ui(cfg.filtros.len() < MAX_FILTROS, |ui| {
+                        ui.add_enabled_ui(cfg.perfil().filtros.len() < MAX_FILTROS, |ui| {
                             ui.menu_button("Añadir filtro", |ui| {
                                 for (clave, texto) in [("ruido", "Eliminación de ruido"), ("puerta", "Puerta anti-ruidos"), ("compresor", "Compresor"), ("limitador", "Limitador")] {
                                     if ui.button(texto).clicked() {
                                         if let Some(t) = TipoFiltro::por_defecto(clave) {
-                                            cfg.filtros.push(Filtro { nombre: texto.into(), activo: true, tipo: t });
+                                            cfg.perfil_mut().filtros.push(Filtro { nombre: texto.into(), activo: true, tipo: t });
                                             cambio = true;
                                         }
                                         ui.close();
@@ -545,21 +611,22 @@ impl eframe::App for App {
                         });
                     });
                 });
-                let n = cfg.filtros.len();
+                let filtros = &mut cfg.perfil_mut().filtros;
+                let n = filtros.len();
                 let mut mover = None;
                 let mut borrar = None;
                 for i in 0..n {
                     let valor = self.medidores.2.get(i).copied().unwrap_or(0.0);
-                    cambio |= panel_filtro(ui, i, n, &mut cfg.filtros[i], valor, &mut mover, &mut borrar);
+                    cambio |= panel_filtro(ui, i, n, &mut filtros[i], valor, &mut mover, &mut borrar);
                 }
                 if let Some((i, d)) = mover {
                     let j = (i as isize + d) as usize;
-                    cfg.filtros.swap(i, j);
+                    filtros.swap(i, j);
                     self.medidores.2.clear();
                     cambio = true;
                 }
                 if let Some(i) = borrar {
-                    cfg.filtros.remove(i);
+                    filtros.remove(i);
                     self.medidores.2.clear();
                     cambio = true;
                 }
@@ -586,11 +653,17 @@ impl eframe::App for App {
                         ui.label("Escucharme");
                         let r2 = ui.add(egui::TextEdit::singleline(&mut self.atajo_escucha).hint_text("vacío = sin atajo").desired_width(160.0));
                         ui.end_row();
-                        if (r1.lost_focus() || r2.lost_focus())
-                            && (cfg.atajos.silencio != self.atajo_silencio || cfg.atajos.escucha != self.atajo_escucha)
+                        ui.label("Siguiente perfil");
+                        let r3 = ui.add(egui::TextEdit::singleline(&mut self.atajo_perfil).hint_text("vacío = sin atajo").desired_width(160.0));
+                        ui.end_row();
+                        if (r1.lost_focus() || r2.lost_focus() || r3.lost_focus())
+                            && (cfg.atajos.silencio != self.atajo_silencio
+                                || cfg.atajos.escucha != self.atajo_escucha
+                                || cfg.atajos.perfil != self.atajo_perfil)
                         {
                             cfg.atajos.silencio = self.atajo_silencio.trim().to_string();
                             cfg.atajos.escucha = self.atajo_escucha.trim().to_string();
+                            cfg.atajos.perfil = self.atajo_perfil.trim().to_string();
                             cambio = true;
                         }
                     });
@@ -598,7 +671,7 @@ impl eframe::App for App {
                         ui.colored_label(Color32::from_rgb(230, 120, 90), e);
                     }
                     ui.label(RichText::new("Teclas: Ctrl, Alt, Shift, Win + letra, número o F1…F24. Se aplica al salir del campo.").weak());
-                    ui.label(RichText::new(format!("Stream Deck: plugin «Micro con filtros» (silencio, escucha y cada filtro). API: http://127.0.0.1:{PUERTO}/api/estado")).weak());
+                    ui.label(RichText::new(format!("Stream Deck: plugin «Micro con filtros» (silencio, escucha, perfil y cada filtro). API: http://127.0.0.1:{PUERTO}/api/estado")).weak());
                 });
 
                 ui.add_space(6.0);

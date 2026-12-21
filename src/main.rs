@@ -13,6 +13,7 @@ mod config;
 mod dsp;
 mod inicio;
 mod obs;
+mod perfiles;
 mod ui;
 
 use std::sync::mpsc::channel;
@@ -81,6 +82,7 @@ fn main() {
         log::error!("API: {e:#}");
     }
     let hilos = audio::arrancar(c.clone());
+    perfiles::arrancar(c.clone(), tx.clone());
     bandeja::ejecutar(c.clone(), tx, rx);
     log::info!("se cierra");
     audio::parar(&c, hilos);

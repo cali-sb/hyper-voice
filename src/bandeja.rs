@@ -10,7 +10,7 @@ use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, MSG, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, TranslateMessage, WM_QUIT,
@@ -77,6 +77,23 @@ struct Menus {
     arranque: CheckMenuItem,
     salir: MenuId,
     filtros: Vec<(MenuId, CheckMenuItem)>,
+    perfiles: Vec<(MenuId, CheckMenuItem)>,
+    automatico: CheckMenuItem,
+}
+
+/// Lo que obliga a rehacer el menú (nombres y número de perfiles y filtros, perfil activo).
+fn firma(cfg: &Config) -> String {
+    let mut f = format!("{}|", cfg.activo);
+    for p in &cfg.perfiles {
+        f.push_str(&p.nombre);
+        f.push('\u{1}');
+    }
+    f.push('|');
+    for x in &cfg.perfil().filtros {
+        f.push_str(&x.nombre);
+        f.push('\u{1}');
+    }
+    f
 }
 
 fn construir_menu(cfg: &Config) -> Menus {
@@ -91,8 +108,19 @@ fn construir_menu(cfg: &Config) -> Menus {
     let _ = menu.append(&silencio);
     let _ = menu.append(&escucha);
     let _ = menu.append(&PredefinedMenuItem::separator());
+    let sub = Submenu::new(format!("Perfil: {}", cfg.perfil().nombre), true);
+    let mut perfiles = Vec::new();
+    for (i, p) in cfg.perfiles.iter().enumerate() {
+        let item = CheckMenuItem::new(&p.nombre, true, i == cfg.activo, None);
+        let _ = sub.append(&item);
+        perfiles.push((item.id().clone(), item));
+    }
+    let _ = sub.append(&PredefinedMenuItem::separator());
+    let automatico = CheckMenuItem::new("Cambiar solo según el micro conectado", true, cfg.automatico, None);
+    let _ = sub.append(&automatico);
+    let _ = menu.append(&sub);
     let mut filtros = Vec::new();
-    for f in &cfg.filtros {
+    for f in &cfg.perfil().filtros {
         let item = CheckMenuItem::new(&f.nombre, true, f.activo, None);
         let _ = menu.append(&item);
         filtros.push((item.id().clone(), item));
@@ -100,7 +128,7 @@ fn construir_menu(cfg: &Config) -> Menus {
     let _ = menu.append(&PredefinedMenuItem::separator());
     let _ = menu.append(&arranque);
     let _ = menu.append(&salir);
-    Menus { abrir: abrir.id().clone(), salir: salir.id().clone(), menu, silencio, escucha, arranque, filtros }
+    Menus { abrir: abrir.id().clone(), salir: salir.id().clone(), menu, silencio, escucha, arranque, filtros, perfiles, automatico }
 }
 
 pub fn abrir_ajustes() {
@@ -118,18 +146,23 @@ struct Atajos {
     gestor: Option<GlobalHotKeyManager>,
     silencio: Option<HotKey>,
     escucha: Option<HotKey>,
-    texto: (String, String),
+    perfil: Option<HotKey>,
+    texto: (String, String, String),
 }
 
 impl Atajos {
     fn aplicar(&mut self, c: &Compartido, cfg: &Config) {
-        let nuevo = (cfg.atajos.silencio.trim().to_string(), cfg.atajos.escucha.trim().to_string());
+        let nuevo = (
+            cfg.atajos.silencio.trim().to_string(),
+            cfg.atajos.escucha.trim().to_string(),
+            cfg.atajos.perfil.trim().to_string(),
+        );
         if nuevo == self.texto {
             return;
         }
         self.texto = nuevo.clone();
         let Some(g) = &self.gestor else { return };
-        for h in [self.silencio.take(), self.escucha.take()].into_iter().flatten() {
+        for h in [self.silencio.take(), self.escucha.take(), self.perfil.take()].into_iter().flatten() {
             let _ = g.unregister(h);
         }
         let mut errores = Vec::new();
@@ -153,6 +186,7 @@ impl Atajos {
         };
         self.silencio = registrar(&nuevo.0, "Atajo de silencio");
         self.escucha = registrar(&nuevo.1, "Atajo de escucha");
+        self.perfil = registrar(&nuevo.2, "Atajo de perfil");
         let err = if errores.is_empty() { None } else { Some(errores.join("; ")) };
         let mut e = c.error_atajos.lock().unwrap();
         if *e != err {
@@ -179,7 +213,8 @@ pub fn ejecutar(c: Arc<Compartido>, avisos_tx: Sender<Aviso>, avisos: Receiver<A
         gestor: GlobalHotKeyManager::new().map_err(|e| log::error!("atajos: {e}")).ok(),
         silencio: None,
         escucha: None,
-        texto: (String::from("\u{0}"), String::new()),
+        perfil: None,
+        texto: (String::from("\u{0}"), String::new(), String::new()),
     };
     atajos.aplicar(&c, &cfg);
 
@@ -219,9 +254,17 @@ pub fn ejecutar(c: Arc<Compartido>, avisos_tx: Sender<Aviso>, avisos: Receiver<A
                     log::error!("arrancar con Windows: {e}");
                 }
                 menus.arranque.set_checked(inicio::activo());
+            } else if id == *menus.automatico.id() {
+                api::aplicar(&c, &avisos_tx, |cfg| cfg.automatico = !cfg.automatico);
+            } else if let Some(i) = menus.perfiles.iter().position(|(pid, _)| *pid == id) {
+                api::aplicar(&c, &avisos_tx, |cfg| cfg.activo = i);
+                // Un CheckMenuItem cambia su marca al pulsarlo: se rehace el menú siempre.
+                cfg = c.config();
+                menus = construir_menu(&cfg);
+                bandeja.set_menu(Some(Box::new(menus.menu.clone())));
             } else if let Some(i) = menus.filtros.iter().position(|(fid, _)| *fid == id) {
                 api::aplicar(&c, &avisos_tx, |cfg| {
-                    if let Some(f) = cfg.filtros.get_mut(i) {
+                    if let Some(f) = cfg.perfil_mut().filtros.get_mut(i) {
                         f.activo = !f.activo;
                     }
                 });
@@ -236,6 +279,8 @@ pub fn ejecutar(c: Arc<Compartido>, avisos_tx: Sender<Aviso>, avisos: Receiver<A
                 api::aplicar(&c, &avisos_tx, |cfg| cfg.silenciado = !cfg.silenciado);
             } else if atajos.escucha.map(|h| h.id()) == Some(ev.id()) {
                 api::aplicar(&c, &avisos_tx, |cfg| cfg.escucha.activa = !cfg.escucha.activa);
+            } else if atajos.perfil.map(|h| h.id()) == Some(ev.id()) {
+                api::aplicar(&c, &avisos_tx, api::siguiente_perfil);
             }
         }
 
@@ -248,15 +293,14 @@ pub fn ejecutar(c: Arc<Compartido>, avisos_tx: Sender<Aviso>, avisos: Receiver<A
             ultimo_repaso = Instant::now();
             let nueva = c.config();
             if nueva != cfg {
-                let forma = nueva.filtros.len() != cfg.filtros.len()
-                    || nueva.filtros.iter().zip(&cfg.filtros).any(|(a, b)| a.nombre != b.nombre);
-                if forma {
+                if firma(&nueva) != firma(&cfg) {
                     menus = construir_menu(&nueva);
                     bandeja.set_menu(Some(Box::new(menus.menu.clone())));
                 } else {
                     menus.silencio.set_checked(nueva.silenciado);
                     menus.escucha.set_checked(nueva.escucha.activa);
-                    for ((_, item), f) in menus.filtros.iter().zip(&nueva.filtros) {
+                    menus.automatico.set_checked(nueva.automatico);
+                    for ((_, item), f) in menus.filtros.iter().zip(&nueva.perfil().filtros) {
                         item.set_checked(f.activo);
                     }
                 }
@@ -276,8 +320,8 @@ pub fn ejecutar(c: Arc<Compartido>, avisos_tx: Sender<Aviso>, avisos: Receiver<A
                 let _ = bandeja.set_icon(Some(icono(aspecto)));
             }
             let texto = match aspecto {
-                Aspecto::Activo => "Micro con filtros: activo".to_string(),
-                Aspecto::Silenciado => "Micro con filtros: SILENCIADO".to_string(),
+                Aspecto::Activo => format!("Micro con filtros: {}", cfg.perfil().nombre),
+                Aspecto::Silenciado => format!("Micro con filtros: SILENCIADO ({})", cfg.perfil().nombre),
                 Aspecto::SinMicro => format!(
                     "Micro con filtros: {}",
                     d.error_entrada.or(d.error_salida).unwrap_or_else(|| "abriendo dispositivos…".into())

@@ -157,12 +157,15 @@ pub fn ejecutar() -> eframe::Result {
 }
 
 const CAL_SILENCIO: Duration = Duration::from_secs(5);
-const CAL_PREPARAR: Duration = Duration::from_secs(3);
+const CAL_PREPARAR: Duration = Duration::from_secs(4);
+const CAL_RUIDOS: Duration = Duration::from_secs(8);
 const CAL_VOZ: Duration = Duration::from_secs(10);
 
 enum FaseCal {
     Intro,
     Silencio(Instant),
+    PrepararRuidos(Instant),
+    Ruidos(Instant),
     Preparar(Instant),
     Voz(Instant),
     Resultado(Result<calibrar::Propuesta, String>),
@@ -174,6 +177,7 @@ struct Calibracion {
     perfil: usize,
     forma: Vec<(String, bool)>,
     silencio: Vec<Vec<f32>>,
+    ruidos: Vec<Vec<f32>>,
 }
 
 fn forma(cfg: &Config) -> Vec<(String, bool)> {
@@ -566,6 +570,14 @@ impl App {
         match &cal.fase {
             FaseCal::Silencio(t) if ahora - *t >= CAL_SILENCIO => {
                 cal.silencio = self.red.lock().unwrap().registro.take().unwrap_or_default();
+                cal.fase = FaseCal::PrepararRuidos(ahora);
+            }
+            FaseCal::PrepararRuidos(t) if ahora - *t >= CAL_PREPARAR => {
+                self.red.lock().unwrap().registro = Some(Vec::new());
+                cal.fase = FaseCal::Ruidos(ahora);
+            }
+            FaseCal::Ruidos(t) if ahora - *t >= CAL_RUIDOS => {
+                cal.ruidos = self.red.lock().unwrap().registro.take().unwrap_or_default();
                 cal.fase = FaseCal::Preparar(ahora);
             }
             FaseCal::Preparar(t) if ahora - *t >= CAL_PREPARAR => {
@@ -577,7 +589,7 @@ impl App {
                 let resultado = if cfg.activo != cal.perfil || forma(cfg) != cal.forma {
                     Err("Has cambiado de perfil o de filtros mientras se medía: repite la calibración.".into())
                 } else {
-                    let m = calibrar::Medidas { silencio: std::mem::take(&mut cal.silencio), voz };
+                    let m = calibrar::Medidas { silencio: std::mem::take(&mut cal.silencio), ruidos: std::mem::take(&mut cal.ruidos), voz };
                     calibrar::proponer(&cfg.perfil().filtros, &m)
                 };
                 cal.fase = FaseCal::Resultado(resultado);
@@ -591,7 +603,9 @@ impl App {
             ui.label(RichText::new("Calibrar").strong().size(15.0));
             match &cal.fase {
                 FaseCal::Intro => {
-                    ui.label("Hyper Voice va a escuchar el micro 5 segundos en silencio y 10 segundos mientras hablas, y te propondrá los umbrales de la puerta y el umbral y la ganancia del compresor. No cambia nada hasta que lo aceptes, y mientras tanto la voz sigue saliendo como siempre.");
+                    ui.label("Hyper Voice va a escuchar el micro en tres pasos (unos 35 segundos) y te propondrá los umbrales de la puerta y el umbral y la ganancia del compresor:");
+                    ui.label("1. Silencio (5 s).   2. Los ruidos de siempre sin hablar (8 s).   3. Tu voz (10 s).");
+                    ui.label("No cambia nada hasta que lo aceptes, y mientras tanto la voz sigue saliendo como siempre.");
                     ui.label(RichText::new("Ponte como cuando juegas o hablas: a tu distancia del micro y con el PC, los ventiladores y lo demás como siempre.").weak());
                     ui.horizontal(|ui| {
                         if ui.button("Empezar").clicked() {
@@ -603,14 +617,29 @@ impl App {
                     });
                 }
                 FaseCal::Silencio(t) => {
-                    ui.label(RichText::new("Paso 1 de 2: silencio. No hables, no teclees y no muevas el micro.").strong());
+                    ui.label(RichText::new("Paso 1 de 3: silencio. No hables, no teclees y no muevas el micro.").strong());
                     progreso(ui, *t, CAL_SILENCIO, "Midiendo el ruido de fondo…");
                     if ui.button("Cancelar").clicked() {
                         accion = Some(AccionCal::Cancelar);
                     }
                 }
+                FaseCal::PrepararRuidos(t) => {
+                    ui.label(RichText::new("Paso 2 de 3: ahora, sin hablar, haz durante 8 segundos los ruidos que haces normalmente con el micro abierto.").strong());
+                    ui.label("Teclea, haz clic, usa el mechero, deja el vaso en la mesa, mueve la silla… Así la puerta aprende a dejarlos fuera.");
+                    progreso(ui, *t, CAL_PREPARAR, "Empieza en");
+                    if ui.button("Cancelar").clicked() {
+                        accion = Some(AccionCal::Cancelar);
+                    }
+                }
+                FaseCal::Ruidos(t) => {
+                    ui.label(RichText::new("Haz ruidos ahora, sin hablar…").strong().color(COLOR_CIERRE));
+                    progreso(ui, *t, CAL_RUIDOS, "Midiendo los ruidos…");
+                    if ui.button("Cancelar").clicked() {
+                        accion = Some(AccionCal::Cancelar);
+                    }
+                }
                 FaseCal::Preparar(t) => {
-                    ui.label(RichText::new("Paso 2 de 2: ahora habla 10 segundos con tu volumen normal, como en una partida.").strong());
+                    ui.label(RichText::new("Paso 3 de 3: ahora habla 10 segundos con tu volumen normal, como en una partida.").strong());
                     ui.label("Puedes leer cualquier texto en voz alta o contar del uno al treinta. Alguna frase más fuerte, como cuando te emocionas, ayuda.");
                     progreso(ui, *t, CAL_PREPARAR, "Empieza en");
                     if ui.button("Cancelar").clicked() {
@@ -663,7 +692,7 @@ impl App {
                 }
             }
         });
-        if matches!(cal.fase, FaseCal::Silencio(_) | FaseCal::Preparar(_) | FaseCal::Voz(_)) {
+        if matches!(cal.fase, FaseCal::Silencio(_) | FaseCal::PrepararRuidos(_) | FaseCal::Ruidos(_) | FaseCal::Preparar(_) | FaseCal::Voz(_)) {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
 
@@ -675,7 +704,7 @@ impl App {
             }
             Some(AccionCal::Repetir) => {
                 self.red.lock().unwrap().registro = None;
-                *cal = Calibracion { fase: FaseCal::Intro, perfil: cfg.activo, forma: forma(cfg), silencio: Vec::new() };
+                *cal = Calibracion { fase: FaseCal::Intro, perfil: cfg.activo, forma: forma(cfg), silencio: Vec::new(), ruidos: Vec::new() };
             }
             Some(AccionCal::Aplicar) => {
                 if let FaseCal::Resultado(Ok(p)) = &cal.fase {
@@ -902,7 +931,7 @@ impl eframe::App for App {
                             .on_hover_text("Mide tu ruido de fondo y tu voz y propone los umbrales de la puerta y el umbral y la ganancia del compresor")
                             .clicked()
                         {
-                            self.calibracion = Some(Calibracion { fase: FaseCal::Intro, perfil: cfg.activo, forma: forma(&cfg), silencio: Vec::new() });
+                            self.calibracion = Some(Calibracion { fase: FaseCal::Intro, perfil: cfg.activo, forma: forma(&cfg), silencio: Vec::new(), ruidos: Vec::new() });
                         }
                         ui.add_enabled_ui(cfg.perfil().filtros.len() < MAX_FILTROS, |ui| {
                             ui.menu_button("Añadir filtro", |ui| {

@@ -48,9 +48,10 @@ Hyper Voice es **portable**: un solo `hyper-voice.exe`, sin instalador. Funciona
    media de las dos, como OBS, y baja la voz 6 dB.
 5. **Ajusta los filtros.** Los que trae son para un Shure SM7B en una Focusrite (el compresor
    sube 9 dB); con otro micro pueden quedar fuertes. Si ya tenías filtros en OBS, pulsa
-   **Importar de OBS**. Si no, pulsa **Calibrar**: 5 segundos en silencio y 10 hablando, y
-   propone los umbrales de la puerta y el umbral y la ganancia del compresor (no cambia nada
-   hasta que pulsas «Aplicar»). Después afínalo de oído con **Escucharme**.
+   **Importar de OBS**. Si no, pulsa **Calibrar**: silencio, los ruidos de siempre sin hablar
+   y tu voz (unos 35 segundos en total), y propone los umbrales de la puerta y el umbral y la
+   ganancia del compresor (no cambia nada hasta que pulsas «Aplicar»). Después afínalo de oído
+   con **Escucharme**.
 6. En **TeamSpeak, Discord, OBS…** elige **CABLE Output** como micrófono y apaga su supresión de
    ruido propia (Krisp en Discord, por ejemplo) para no filtrar la voz dos veces.
 7. Opcional: **Arrancar con Windows** (al final de los ajustes; si luego mueves el exe, vuelve
@@ -127,12 +128,14 @@ Las configuraciones de antes de los perfiles se convierten solas en el perfil «
   eliminación de ruido) y sus umbrales marcados encima: en la puerta, raya roja = clausura (el
   ruido de fondo debe quedar por debajo) y verde = apertura (la voz debe pasarla); en el
   compresor y el limitador, raya azul = umbral.
-- **Calibrar:** mide el ruido de fondo (5 s en silencio) y la voz (10 s hablando) a la entrada
-  de cada filtro y propone:
-  - puerta: apertura unos 10 dB por encima del ruido (sin acercarse a tu voz más baja) y
-    clausura 6 dB por debajo de la apertura;
-  - compresor: umbral para que la voz fuerte se comprima unos 6 dB y ganancia para que salga
-    a unos −10 dB (zona amarilla).
+- **Calibrar:** mide, a la entrada de cada filtro, el silencio (5 s), los ruidos de siempre sin
+  hablar (8 s: teclado, clics, mechero, el vaso…) y la voz (10 s), y propone:
+  - puerta: apertura por encima de esos ruidos y unos 16 dB por debajo de tu voz normal (sin
+    llegar a tu voz más baja), y clausura 8 dB por debajo. No se fija en el silencio: tras la
+    eliminación de ruido queda casi a cero, y lo que la puerta tiene que cortar son los ruidos
+    secos que RNNoise deja pasar;
+  - compresor: umbral 3 dB por debajo de tu voz normal y ganancia para que esta salga a unos
+    −15 dB; la voz fuerte se comprime más y queda pareja.
   Enseña lo que cambiaría y solo lo aplica si se acepta.
 - **Escucharme:** manda la voz filtrada a unos cascos o altavoces, con su volumen.
 - **Atajos globales:** silenciar (por defecto `Ctrl+Alt+M`), escucharme y siguiente perfil.

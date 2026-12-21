@@ -14,35 +14,87 @@ use std::time::{Duration, Instant};
 
 pub const TITULO: &str = "Hyper Voice";
 
-fn agente(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(timeout))
-        .http_status_as_error(false)
-        .build()
-        .into()
+// Cliente HTTP mínimo para la API local: una conexión por petición, HTTP/1.0 (el servidor
+// cierra al terminar, así que la respuesta es todo lo que llega). Antes era `ureq`, pero
+// dentro de este proceso cada petición dejaba ~70 KB sin liberar (1 GB por cada 8 minutos con
+// los medidores a 30 por segundo); la causa no apareció fuera de la ventana.
+struct Cliente {
+    espera: Duration,
 }
 
-fn url(ruta: &str) -> String {
-    format!("http://127.0.0.1:{PUERTO}{ruta}")
+fn agente(espera: Duration) -> Cliente {
+    Cliente { espera }
 }
 
-fn get(a: &ureq::Agent, ruta: &str) -> Result<Value, String> {
-    let mut r = a.get(&url(ruta)).call().map_err(|e| e.to_string())?;
-    let cuerpo = r.body_mut().read_to_string().map_err(|e| e.to_string())?;
-    let v: Value = serde_json::from_str(&cuerpo).map_err(|e| e.to_string())?;
-    if r.status().is_success() { Ok(v) } else { Err(v["error"].as_str().unwrap_or("error").to_string()) }
+fn conectar(espera: Duration) -> std::io::Result<std::net::TcpStream> {
+    let s = std::net::TcpStream::connect_timeout(&(std::net::Ipv4Addr::LOCALHOST, PUERTO).into(), Duration::from_secs(2))?;
+    s.set_read_timeout(Some(espera))?;
+    s.set_write_timeout(Some(Duration::from_secs(2)))?;
+    s.set_nodelay(true)?;
+    Ok(s)
 }
 
-fn post(a: &ureq::Agent, ruta: &str, cuerpo: String) -> Result<Value, String> {
-    let mut r = a
-        .post(&url(ruta))
-        .header("Content-Type", "application/json")
-        .header("X-Hyper-Voice", "1")
-        .send(cuerpo)
-        .map_err(|e| e.to_string())?;
-    let texto = r.body_mut().read_to_string().map_err(|e| e.to_string())?;
-    let v: Value = serde_json::from_str(&texto).map_err(|e| e.to_string())?;
-    if r.status().is_success() { Ok(v) } else { Err(v["error"].as_str().unwrap_or("error").to_string()) }
+fn peticion(a: &Cliente, metodo: &str, ruta: &str, cuerpo: Option<&str>) -> Result<Value, String> {
+    use std::io::{Read, Write};
+    let mut s = conectar(a.espera).map_err(|e| format!("sin conexión con el programa de la bandeja ({e})"))?;
+    let mut texto = format!("{metodo} {ruta} HTTP/1.0\r\nHost: 127.0.0.1:{PUERTO}\r\n");
+    if let Some(c) = cuerpo {
+        texto.push_str(&format!("X-Hyper-Voice: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{c}", c.len()));
+    } else {
+        texto.push_str("\r\n");
+    }
+    s.write_all(texto.as_bytes()).map_err(|e| e.to_string())?;
+    let mut respuesta = Vec::new();
+    s.take(8 << 20).read_to_end(&mut respuesta).map_err(|e| e.to_string())?;
+    let respuesta = String::from_utf8_lossy(&respuesta);
+    let (cabeza, cuerpo) = respuesta.split_once("\r\n\r\n").ok_or("respuesta incompleta")?;
+    let codigo: u16 = cabeza.split_whitespace().nth(1).and_then(|c| c.parse().ok()).ok_or("respuesta no válida")?;
+    let v: Value = serde_json::from_str(cuerpo).map_err(|e| e.to_string())?;
+    if (200..300).contains(&codigo) { Ok(v) } else { Err(v["error"].as_str().unwrap_or("error").to_string()) }
+}
+
+fn get(a: &Cliente, ruta: &str) -> Result<Value, String> {
+    peticion(a, "GET", ruta, None)
+}
+
+fn post(a: &Cliente, ruta: &str, cuerpo: String) -> Result<Value, String> {
+    peticion(a, "POST", ruta, Some(&cuerpo))
+}
+
+/// Medidores: una sola conexión abierta por la que el programa manda una línea JSON cada 33 ms.
+fn flujo_medidores(red: &Mutex<Compartido>, ctx: &egui::Context) -> std::io::Result<()> {
+    use std::io::{BufRead, Write};
+    let mut s = conectar(Duration::from_secs(2))?;
+    write!(s, "GET /api/medidores/flujo HTTP/1.1\r\nHost: 127.0.0.1:{PUERTO}\r\nConnection: Upgrade\r\nUpgrade: hv-medidores\r\n\r\n")?;
+    let mut r = std::io::BufReader::new(s);
+    let mut linea = String::new();
+    r.read_line(&mut linea)?;
+    if !linea.contains(" 101 ") {
+        return Err(std::io::Error::other(format!("respuesta inesperada: {}", linea.trim())));
+    }
+    loop {
+        linea.clear();
+        if r.read_line(&mut linea)? == 0 {
+            return Ok(());
+        }
+        if linea.trim().is_empty() {
+            break;
+        }
+    }
+    loop {
+        linea.clear();
+        if r.read_line(&mut linea)? == 0 {
+            return Ok(());
+        }
+        let Ok(v) = serde_json::from_str::<Value>(&linea) else { continue };
+        let mut m = red.lock().unwrap();
+        m.entrada = v["entrada"].as_f64().unwrap_or(0.0) as f32;
+        m.salida = v["salida"].as_f64().unwrap_or(0.0) as f32;
+        m.filtros.clear();
+        m.filtros.extend(v["filtros"].as_array().into_iter().flatten().map(|x| x.as_f64().unwrap_or(0.0) as f32));
+        drop(m);
+        ctx.request_repaint();
+    }
 }
 
 #[derive(Default, Clone)]
@@ -150,22 +202,9 @@ impl App {
             let red = red.clone();
             let ctx = ctx.clone();
             std::thread::spawn(move || {
-                let a = agente(Duration::from_secs(2));
                 loop {
-                    if let Ok(v) = get(&a, "/api/medidores") {
-                        let mut r = red.lock().unwrap();
-                        r.entrada = v["entrada"].as_f64().unwrap_or(0.0) as f32;
-                        r.salida = v["salida"].as_f64().unwrap_or(0.0) as f32;
-                        r.filtros = v["filtros"]
-                            .as_array()
-                            .map(|l| l.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect())
-                            .unwrap_or_default();
-                        drop(r);
-                        ctx.request_repaint();
-                        std::thread::sleep(Duration::from_millis(33));
-                    } else {
-                        std::thread::sleep(Duration::from_millis(500));
-                    }
+                    let _ = flujo_medidores(&red, &ctx);
+                    std::thread::sleep(Duration::from_millis(500));
                 }
             });
         }
@@ -221,7 +260,7 @@ fn hilo_ordenes(
 }
 
 fn ejecutar_orden(
-    a: &ureq::Agent,
+    a: &Cliente,
     orden: Orden,
     red: &Mutex<Compartido>,
     disp: &Mutex<(Vec<InfoDispositivo>, Vec<InfoDispositivo>)>,

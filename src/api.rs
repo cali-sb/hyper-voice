@@ -68,6 +68,9 @@ fn atender(c: &Compartido, bandeja: &Sender<Aviso>, mut p: Request) {
     }
 
     let partes: Vec<&str> = ruta.split('/').filter(|s| !s.is_empty()).collect();
+    if metodo == Method::Get && partes == ["api", "medidores", "flujo"] {
+        return flujo_medidores(c, p);
+    }
     let resultado: Result<Value, (u16, String)> = match (&metodo, partes.as_slice()) {
         (Method::Get, ["api", "estado"]) => {
             let desde = consulta
@@ -203,7 +206,23 @@ pub fn estado(c: &Compartido) -> Value {
     })
 }
 
-/// Picos desde la lectura anterior (la ventana pregunta unas 30 veces por segundo).
+/// Medidores para la ventana de ajustes: se cambia la conexión a un flujo propio
+/// (`Upgrade: hv-medidores`) y se manda una línea JSON cada 33 ms hasta que la ventana se cierra.
+/// Una conexión abierta en vez de 30 peticiones por segundo.
+fn flujo_medidores(c: &Compartido, p: Request) {
+    use std::io::Write;
+    let mut s = p.upgrade("hv-medidores", Response::empty(101));
+    while !c.salir.load(std::sync::atomic::Ordering::Relaxed) {
+        let mut linea = medidores(c).to_string();
+        linea.push('\n');
+        if s.write_all(linea.as_bytes()).and_then(|_| s.flush()).is_err() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(33));
+    }
+}
+
+/// Picos desde la lectura anterior.
 fn medidores(c: &Compartido) -> Value {
     let m = &c.medidores;
     let n = c.config.lock().unwrap().perfil().filtros.len().min(MAX_FILTROS);

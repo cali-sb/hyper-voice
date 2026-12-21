@@ -1,9 +1,7 @@
 # Hyper Voice
 
-*Vozarrón*, en inglés: los filtros de OBS para el micro, sin OBS. Antes se llamaba «mic-filtros».
-
-Sustituye a OBS para tener el micro con filtros en TeamSpeak (o en cualquier programa) sin
-tener OBS abierto. Captura el micro, le aplica los filtros y manda la voz a **CABLE Input**
+Sustituye a OBS para tener el micro con filtros en programas como Discord, TeamSpeak u otros
+sin tener OBS abierto. Captura el micro, le aplica los filtros y manda la voz a **CABLE Input**
 (VB-CABLE); los programas usan **CABLE Output** como micro.
 
 ```
@@ -13,6 +11,21 @@ Focusrite «Analogue 1 + 2» → Hyper Voice (ruido → puerta → compresor →
 ```
 
 ![Ventana de ajustes de Hyper Voice](docs/ajustes.png)
+
+## Ligero
+
+Medido en el mismo PC (Ryzen 7 9800X3D) con la misma cadena de filtros:
+
+| | RAM en uso |
+|---|---|
+| **Hyper Voice** (en la bandeja) | **~20–25 MB** |
+| OBS Studio (abierto con sus escenas, que es como se usaba para el micro) | ~400 MB (más de 1 GB reservado) |
+
+- **CPU:** en torno al 1 % de un solo núcleo, con eliminación de ruido incluida.
+- Un único exe de ~9 MB, sin instalador ni dependencias (salvo VB-CABLE).
+- La ventana de ajustes es un proceso aparte: gasta ~140 MB (casi todo del driver gráfico)
+  solo mientras está abierta. Cerrada, no ocupa nada.
+- Sin navegador incrustado, sin servicios en segundo plano y sin conexiones a Internet.
 
 ## Primeros pasos
 
@@ -126,6 +139,7 @@ carpeta). Arrancar con Windows = valor `HyperVoice` en `HKCU\Software\Microsoft\
 |---|---|---|
 | GET | `/api/estado[?desde=N]` | configuración, dispositivos y versión; con `desde` espera hasta 25 s a que cambie |
 | GET | `/api/medidores` | picos desde la lectura anterior (entrada, salida, cada filtro) |
+| GET | `/api/medidores/flujo` | lo mismo cada 33 ms por una sola conexión (`Connection: Upgrade`, `Upgrade: hv-medidores`); lo usa la ventana de ajustes |
 | GET | `/api/dispositivos` | entradas y salidas de audio |
 | POST | `/api/config` | configuración completa (JSON) |
 | POST | `/api/silencio/{alternar,activar,desactivar}` | |
@@ -156,7 +170,8 @@ powershell -ExecutionPolicy Bypass -File instalar.ps1   # compila y copia a %LOC
   los dos dispositivos se separan.
 - Si se desenchufa algo, cada hilo reintenta cada 2 s.
 - La ventana de ajustes es otro proceso (egui con OpenGL): mientras está abierta ocupa
-  ~150 MB por el driver gráfico; cerrada no ocupa nada. El programa de la bandeja ronda los
+  ~140 MB por el driver gráfico; cerrada no ocupa nada. Los medidores le llegan por una
+  conexión abierta, no con 30 peticiones por segundo. El programa de la bandeja ronda los
   20 MB de RAM y menos del 1 % de un núcleo.
 
 ## Licencia

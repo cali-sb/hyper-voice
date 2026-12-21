@@ -459,6 +459,16 @@ fn deslizador_f(ui: &mut egui::Ui, texto: &str, v: &mut f32, (a, b): (f32, f32),
     r.changed()
 }
 
+/// Umbral con el nombre del color de su raya en «Le llega» y una explicación al pasar el ratón.
+fn deslizador_umbral(ui: &mut egui::Ui, texto: &str, color: Color32, ayuda: &str, v: &mut f32, (a, b): (f32, f32), paso: f64) -> bool {
+    ui.label(RichText::new(texto).color(color)).on_hover_text(ayuda);
+    let r = ui
+        .add(egui::Slider::new(v, a..=b).step_by(paso).suffix(" dB").max_decimals(if paso < 1.0 { 1 } else { 0 }))
+        .on_hover_text(ayuda);
+    ui.end_row();
+    r.changed()
+}
+
 fn deslizador_i(ui: &mut egui::Ui, texto: &str, v: &mut i32, (a, b): (i32, i32)) -> bool {
     ui.label(texto);
     let r = ui.add(egui::Slider::new(v, a..=b).suffix(" ms"));
@@ -525,21 +535,21 @@ fn panel_filtro(ui: &mut egui::Ui, i: usize, n: usize, f: &mut Filtro, valor: f3
                 ui.end_row();
             }
             TipoFiltro::Puerta { umbral_cierre, umbral_apertura, ataque_ms, espera_ms, liberacion_ms } => {
-                cambio |= deslizador_f(ui, "Umbral de clausura", umbral_cierre, rangos::PUERTA_DB, 1.0, " dB");
-                cambio |= deslizador_f(ui, "Umbral de apertura", umbral_apertura, rangos::PUERTA_DB, 1.0, " dB");
+                cambio |= deslizador_umbral(ui, "Umbral de clausura", COLOR_CIERRE, "Raya roja. Cuando lo que llega baja de aquí, la puerta se cierra y deja de pasar sonido. Ponlo por encima de tu ruido de fondo.", umbral_cierre, rangos::PUERTA_DB, 1.0);
+                cambio |= deslizador_umbral(ui, "Umbral de apertura", COLOR_APERTURA, "Raya verde. Cuando lo que llega sube de aquí, la puerta se abre y pasa tu voz. Ponlo por debajo de tu voz más baja.", umbral_apertura, rangos::PUERTA_DB, 1.0);
                 cambio |= casilla_ms(ui, "Tiempo de Ataque", ataque_ms, rangos::PUERTA_MS);
                 cambio |= casilla_ms(ui, "Tiempo de espera", espera_ms, rangos::PUERTA_MS);
                 cambio |= casilla_ms(ui, "Tiempo de liberación", liberacion_ms, rangos::PUERTA_MS);
             }
             TipoFiltro::Compresor { relacion, umbral, ataque_ms, liberacion_ms, ganancia_salida } => {
                 cambio |= deslizador_f(ui, "Relación", relacion, rangos::COMP_RELACION, 0.5, ":1");
-                cambio |= deslizador_f(ui, "Umbral", umbral, rangos::COMP_UMBRAL, 0.1, " dB");
+                cambio |= deslizador_umbral(ui, "Umbral", COLOR_UMBRAL, "Raya azul. Lo que pasa de aquí se comprime según la relación: la voz fuerte baja y queda más pareja con la normal.", umbral, rangos::COMP_UMBRAL, 0.1);
                 cambio |= deslizador_i(ui, "Ataque", ataque_ms, rangos::COMP_ATAQUE);
                 cambio |= deslizador_i(ui, "Liberar", liberacion_ms, rangos::COMP_LIBERACION);
                 cambio |= deslizador_f(ui, "Ganancia de salida", ganancia_salida, rangos::COMP_GANANCIA, 0.1, " dB");
             }
             TipoFiltro::Limitador { umbral, liberacion_ms } => {
-                cambio |= deslizador_f(ui, "Umbral", umbral, rangos::LIM_UMBRAL, 0.1, " dB");
+                cambio |= deslizador_umbral(ui, "Umbral", COLOR_UMBRAL, "Raya azul. Techo: nada sale por encima de este nivel, aunque grites.", umbral, rangos::LIM_UMBRAL, 0.1);
                 cambio |= deslizador_i(ui, "Liberar", liberacion_ms, rangos::LIM_LIBERACION);
             }
             }

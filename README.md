@@ -12,6 +12,20 @@ Focusrite «Analogue 1 + 2» → Hyper Voice (ruido → puerta → compresor →
                                                TeamSpeak / OBS / Discord… ← CABLE Output
 ```
 
+![Ventana de ajustes de Hyper Voice](docs/ajustes.png)
+
+## Descarga
+
+Es **portable**: un solo `hyper-voice.exe`, sin instalador. Se pone en cualquier carpeta y se
+arranca; la configuración se guarda en `%APPDATA%\hyper-voice`. Solo hace falta tener instalado
+[VB-CABLE](https://vb-audio.com/Cable/) (gratuito).
+
+En [Releases](../../releases) están `hyper-voice.exe` y el plugin del Stream Deck
+(`com.cali.hypervoice.streamDeckPlugin`: doble clic para instalarlo). Windows 10 u 11 de 64 bits.
+
+«Arrancar con Windows» apunta a la ruta desde la que se marcó: si se mueve el exe, hay que
+volver a marcarlo.
+
 ## Filtros iguales que en OBS
 
 Los cuatro filtros están traducidos línea a línea del código de OBS 33

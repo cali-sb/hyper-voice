@@ -124,21 +124,17 @@ Las configuraciones de antes de los perfiles se convierten solas en el perfil «
   - arriba, el botón de silencio, los medidores de entrada y salida y el perfil activo;
   - en el centro, la cadena de filtros en columnas, en el orden en que pasa la voz (de
     izquierda a derecha; con más de cuatro, la fila se desplaza). Cada filtro tiene su
-    interruptor, su nombre editable, el menú «•••» para moverlo o quitarlo, una gráfica, «Le
-    llega» y sus ajustes con los nombres de OBS;
+    interruptor, su nombre editable, el menú «•••» para moverlo o quitarlo, una gráfica y sus
+    ajustes con los nombres de OBS;
   - abajo, la entrada del perfil (nombre, prioridad, micro y canales), la salida y Escucharme;
     en la barra de estado, los atajos y «Arrancar con Windows».
 
   «Importar de OBS» copia el micro y los filtros de «Mic/Aux» de la colección activa.
 - **Gráficas:** la de la eliminación de ruido es la probabilidad de voz de RNNoise en los
   últimos segundos. Las de la puerta, el compresor y el limitador son su curva de entrada y
-  salida (de −60 a 0 dB) con los umbrales en sus colores y un punto blanco en lo que le llega
+  salida (de −60 a 0 dB) con los umbrales en sus colores (en la puerta, roja = clausura y verde =
+  apertura; en el compresor y el limitador, azul = umbral) y un punto blanco en lo que le llega
   ahora; abajo a la derecha, lo que está haciendo (abierta o cerrada, dB que quita).
-- **«Le llega»:** la puerta, el compresor y el limitador tienen su propio medidor con lo que
-  entra en ellos (lo que comparan con su umbral; lo que llega a la puerta ya ha pasado por la
-  eliminación de ruido) y sus umbrales marcados encima: en la puerta, raya roja = clausura (el
-  ruido de fondo debe quedar por debajo) y verde = apertura (la voz debe pasarla); en el
-  compresor y el limitador, raya azul = umbral.
 - **Calibrar:** mide, a la entrada de cada filtro, el silencio (5 s), los ruidos de siempre sin
   hablar (8 s: teclado, clics, mechero, el vaso…) y la voz (10 s), y propone:
   - puerta: apertura por encima de esos ruidos y unos 16 dB por debajo de tu voz normal (sin

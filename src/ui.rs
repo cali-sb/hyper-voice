@@ -658,27 +658,6 @@ fn grafica(ui: &mut egui::Ui, ancho: f32, tipo: &TipoFiltro, activo: bool, valor
     resp.on_hover_text(ayuda);
 }
 
-/// Fila «Le llega» de la puerta, el compresor y el limitador: el pico que entra en el filtro con
-/// sus umbrales marcados. Es lo que el filtro compara con ellos.
-fn le_llega(ui: &mut egui::Ui, tipo: &TipoFiltro, nivel: f32) {
-    let (marcas, ayuda): (Vec<(f32, Color32)>, &str) = match tipo {
-        TipoFiltro::Puerta { umbral_cierre, umbral_apertura, .. } => (
-            vec![(*umbral_cierre, COLOR_CIERRE), (*umbral_apertura, COLOR_APERTURA)],
-            "Pico que entra en la puerta. Raya verde: apertura (la voz tiene que pasarla). Raya roja: clausura (el ruido de fondo tiene que quedar por debajo).",
-        ),
-        TipoFiltro::Compresor { umbral, .. } => (vec![(*umbral, COLOR_UMBRAL)], "Pico que entra en el compresor. Raya azul: umbral; lo que lo pasa se comprime."),
-        TipoFiltro::Limitador { umbral, .. } => (vec![(*umbral, COLOR_UMBRAL)], "Pico que entra en el limitador. Raya azul: umbral; nada sale por encima."),
-        TipoFiltro::Ruido => return,
-    };
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Le llega").color(TEXTO_SUAVE));
-        let ancho = (ui.available_width() - 64.0).max(40.0);
-        barra(ui, ancho, nivel, &marcas).on_hover_text(ayuda);
-        ui.label(RichText::new(texto_db(nivel)).monospace().size(11.5));
-    });
-    ui.add_space(4.0);
-}
-
 /// Ajustes del filtro con los nombres de OBS.
 fn ajustes_filtro(ui: &mut egui::Ui, tipo: &mut TipoFiltro) -> bool {
     let mut cambio = false;
@@ -691,7 +670,7 @@ fn ajustes_filtro(ui: &mut egui::Ui, tipo: &mut TipoFiltro) -> bool {
             cambio |= ajuste_f(
                 ui,
                 RichText::new("Umbral de clausura").color(COLOR_CIERRE),
-                Some("Raya roja. Cuando lo que llega baja de aquí, la puerta se cierra y deja de pasar sonido. Ponlo por encima de tu ruido de fondo."),
+                Some("Línea roja de la gráfica. Cuando lo que llega baja de aquí, la puerta se cierra y deja de pasar sonido. Ponlo por encima de tu ruido de fondo."),
                 umbral_cierre,
                 rangos::PUERTA_DB,
                 1.0,
@@ -700,7 +679,7 @@ fn ajustes_filtro(ui: &mut egui::Ui, tipo: &mut TipoFiltro) -> bool {
             cambio |= ajuste_f(
                 ui,
                 RichText::new("Umbral de apertura").color(COLOR_APERTURA),
-                Some("Raya verde. Cuando lo que llega sube de aquí, la puerta se abre y pasa tu voz. Ponlo por debajo de tu voz más baja."),
+                Some("Línea verde de la gráfica. Cuando lo que llega sube de aquí, la puerta se abre y pasa tu voz. Ponlo por debajo de tu voz más baja."),
                 umbral_apertura,
                 rangos::PUERTA_DB,
                 1.0,
@@ -715,7 +694,7 @@ fn ajustes_filtro(ui: &mut egui::Ui, tipo: &mut TipoFiltro) -> bool {
             cambio |= ajuste_f(
                 ui,
                 RichText::new("Umbral").color(COLOR_UMBRAL),
-                Some("Raya azul. Lo que pasa de aquí se comprime según la relación: la voz fuerte baja y queda más pareja con la normal."),
+                Some("Línea azul de la gráfica. Lo que pasa de aquí se comprime según la relación: la voz fuerte baja y queda más pareja con la normal."),
                 umbral,
                 rangos::COMP_UMBRAL,
                 0.1,
@@ -729,7 +708,7 @@ fn ajustes_filtro(ui: &mut egui::Ui, tipo: &mut TipoFiltro) -> bool {
             cambio |= ajuste_f(
                 ui,
                 RichText::new("Umbral").color(COLOR_UMBRAL),
-                Some("Raya azul. Techo: nada sale por encima de este nivel, aunque grites."),
+                Some("Línea azul de la gráfica. Techo: nada sale por encima de este nivel, aunque grites."),
                 umbral,
                 rangos::LIM_UMBRAL,
                 0.1,
@@ -805,8 +784,7 @@ fn tarjeta_filtro(
                 ui.multiply_opacity(0.45);
             }
             grafica(ui, interior, &f.tipo, f.activo, valor, nivel, historial);
-            ui.add_space(6.0);
-            le_llega(ui, &f.tipo, nivel);
+            ui.add_space(8.0);
             egui::ScrollArea::vertical().id_salt(("ajustes", i)).auto_shrink([false, false]).show(ui, |ui| {
                 ui.set_width(interior - 10.0);
                 cambio |= ajustes_filtro(ui, &mut f.tipo);

@@ -184,7 +184,7 @@ impl Default for Perfil {
                     },
                 },
                 Filtro {
-                    nombre: "Compresor SM7B".into(),
+                    nombre: "Compresor".into(),
                     activo: true,
                     tipo: TipoFiltro::Compresor {
                         relacion: 4.0,

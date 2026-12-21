@@ -14,17 +14,22 @@ Focusrite «Analogue 1 + 2» → Hyper Voice (ruido → puerta → compresor →
 
 ## Ligero
 
-Medido en el mismo PC (Ryzen 7 9800X3D) con la misma cadena de filtros:
+Medido en el mismo PC (Ryzen 7 9800X3D, 16 hilos) con la misma cadena de filtros (eliminación de
+ruido, puerta, compresor y limitador), durante un minuto cada caso:
 
-| | RAM en uso |
-|---|---|
-| **Hyper Voice** (en la bandeja) | **~20–25 MB** |
-| OBS Studio (abierto con sus escenas, que es como se usaba para el micro) | ~400 MB (más de 1 GB reservado) |
+| | RAM en uso | CPU (% de un núcleo) | GPU |
+|---|---|---|---|
+| **Hyper Voice, ventana cerrada** (solo la bandeja) | **19,7 MB** | **0,9 %** | 0 % |
+| Hyper Voice, ventana de ajustes abierta (motor + ventana) | 104 MB (20 + 84) | 9,3 % (1,2 + 8,1) | 0,8 % |
+| OBS Studio (abierto con sus escenas, que es como se usaba para el micro) | ~400 MB (más de 1 GB reservado) | — | — |
 
-- **CPU:** en torno al 1 % de un solo núcleo, con eliminación de ruido incluida.
+- **CPU:** con la ventana cerrada, menos del 1 % de un solo núcleo (0,06 % del procesador
+  entero), con la eliminación de ruido incluida.
+- La ventana de ajustes es un proceso aparte: se redibuja unas 30 veces por segundo para mover
+  los medidores y las gráficas, y por eso gasta más, pero solo mientras está abierta. Al cerrarla
+  se libera todo; el motor gasta lo mismo con ella abierta que cerrada. En un minuto de medición
+  ninguno de los dos creció en memoria.
 - Un único exe de ~9 MB, sin instalador ni dependencias (salvo VB-CABLE).
-- La ventana de ajustes es un proceso aparte: gasta ~140 MB (casi todo del driver gráfico)
-  solo mientras está abierta. Cerrada, no ocupa nada.
 - Sin navegador incrustado, sin servicios en segundo plano y sin conexiones a Internet.
 
 ## Primeros pasos
@@ -192,10 +197,10 @@ powershell -ExecutionPolicy Bypass -File instalar.ps1   # compila y copia a %LOC
 - Cada salida tiene su hilo; mantiene unos 20 ms en cola y tira o rellena si los relojes de
   los dos dispositivos se separan.
 - Si se desenchufa algo, cada hilo reintenta cada 2 s.
-- La ventana de ajustes es otro proceso (egui con OpenGL): mientras está abierta ocupa
-  ~140 MB por el driver gráfico; cerrada no ocupa nada. Los medidores le llegan por una
+- La ventana de ajustes es otro proceso (egui con OpenGL): mientras está abierta usa unos
+  84 MB y el 8 % de un núcleo; cerrada no ocupa nada. Los medidores le llegan por una
   conexión abierta, no con 30 peticiones por segundo. El programa de la bandeja ronda los
-  20 MB de RAM y menos del 1 % de un núcleo.
+  20 MB de RAM y menos del 1 % de un núcleo (cifras en «Ligero»).
 
 ## Licencia
 

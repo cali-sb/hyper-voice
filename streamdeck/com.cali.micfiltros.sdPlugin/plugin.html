@@ -1,0 +1,156 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Micro con filtros</title></head>
+<body>
+<canvas id="c" width="144" height="144"></canvas>
+<script>
+const API = "http://127.0.0.1:47632/api";
+const keys = new Map();    // contexto -> { action, settings }
+const painted = new Map(); // contexto -> firma de lo dibujado, para no repintar igual
+let socket, estado = null;
+
+const tipo = (action) => action.split(".").pop(); // silencio | escucha | filtro
+
+// Qué muestra cada tecla: [línea de arriba, línea grande, color de fondo, estado 0/1].
+function aspecto(k) {
+  if (!estado) return ["Micro", "sin programa", "#3c3c3c", 0];
+  const c = estado.config;
+  switch (tipo(k.action)) {
+    case "silencio":
+      return c.silenciado ? ["Micro", "SILENCIADO", "#c62d2d", 1] : ["Micro", "activo", "#2ea05a", 0];
+    case "escucha":
+      return c.escucha.activa ? ["Escucharme", "SÍ", "#2a6fb0", 1] : ["Escucharme", "no", "#3c3c3c", 0];
+    case "filtro": {
+      const i = Number(k.settings.filtro ?? -1);
+      const f = c.filtros[i];
+      if (!f) return ["Filtro", "elegir…", "#3c3c3c", 0];
+      return f.activo ? [f.nombre, "ON", "#2ea05a", 0] : [f.nombre, "OFF", "#4a4a4a", 1];
+    }
+  }
+  return ["", "", "#000", 0];
+}
+
+function partir(ctx, texto, ancho) {
+  const palabras = String(texto).split(/\s+/);
+  const lineas = [];
+  let actual = "";
+  for (const p of palabras) {
+    const prueba = actual ? actual + " " + p : p;
+    if (ctx.measureText(prueba).width > ancho && actual) { lineas.push(actual); actual = p; } else actual = prueba;
+  }
+  if (actual) lineas.push(actual);
+  return lineas.slice(0, 3);
+}
+
+function dibujar(arriba, grande, fondo) {
+  const cv = document.getElementById("c");
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = fondo;
+  ctx.fillRect(0, 0, 144, 144);
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "600 22px 'Segoe UI', sans-serif";
+  const lineas = partir(ctx, arriba, 132);
+  lineas.forEach((l, i) => ctx.fillText(l, 72, 30 + i * 24));
+  let tam = 38;
+  ctx.font = `700 ${tam}px 'Segoe UI', sans-serif`;
+  while (ctx.measureText(grande).width > 136 && tam > 16) {
+    tam -= 2;
+    ctx.font = `700 ${tam}px 'Segoe UI', sans-serif`;
+  }
+  ctx.fillText(grande, 72, 108);
+  return cv.toDataURL("image/png");
+}
+
+function pintar(context) {
+  const k = keys.get(context);
+  if (!k) return;
+  const [arriba, grande, fondo, st] = aspecto(k);
+  const firma = [arriba, grande, fondo, st].join("|");
+  if (painted.get(context) === firma) return;
+  painted.set(context, firma);
+  socket.send(JSON.stringify({ event: "setState", context, payload: { state: st } }));
+  socket.send(JSON.stringify({ event: "setImage", context, payload: { image: dibujar(arriba, grande, fondo), target: 0 } }));
+}
+
+const pintarTodo = () => keys.forEach((_, c) => pintar(c));
+
+// El Stream Deck frena los temporizadores de los plugins en segundo plano: en vez de
+// preguntar cada segundo se deja una petición abierta que el programa contesta al cambiar algo.
+async function escuchar() {
+  let version = 0;
+  for (;;) {
+    try {
+      const r = await fetch(`${API}/estado?desde=${version}`, { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      estado = await r.json();
+      version = estado.version;
+    } catch (e) {
+      estado = null;
+      version = 0;
+      pintarTodo();
+      await new Promise((ok) => setTimeout(ok, 2000)); // Programa cerrado.
+      continue;
+    }
+    pintarTodo();
+  }
+}
+
+async function orden(ruta) {
+  try {
+    const r = await fetch(`${API}/${ruta}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Mic-Filtros": "1" },
+      body: "{}",
+    });
+    if (!r.ok) throw new Error(r.status);
+    estado = await r.json();
+    pintarTodo();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function connectElgatoStreamDeckSocket(port, uuid, registerEvent) {
+  socket = new WebSocket("ws://127.0.0.1:" + port);
+  socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+  socket.onmessage = async (msg) => {
+    const m = JSON.parse(msg.data);
+    if (m.event === "willAppear" || m.event === "didReceiveSettings") {
+      keys.set(m.context, { action: m.action, settings: m.payload.settings || {} });
+      painted.delete(m.context);
+      pintar(m.context);
+    } else if (m.event === "willDisappear") {
+      keys.delete(m.context);
+      painted.delete(m.context);
+    } else if (m.event === "keyDown") {
+      const k = keys.get(m.context);
+      if (!k) return;
+      let ok = false;
+      switch (tipo(k.action)) {
+        case "silencio": ok = await orden("silencio/alternar"); break;
+        case "escucha": ok = await orden("escucha/alternar"); break;
+        case "filtro": {
+          const i = Number(k.settings.filtro ?? -1);
+          if (i >= 0) ok = await orden(`filtro/${i}/alternar`);
+          break;
+        }
+      }
+      if (!ok) socket.send(JSON.stringify({ event: "showAlert", context: m.context }));
+      painted.delete(m.context); // El Stream Deck cambia de estado solo al pulsar: se repinta.
+      pintar(m.context);
+    } else if (m.event === "sendToPlugin" && m.payload.get === "filtros") {
+      // El panel de ajustes de la tecla pide la lista de filtros a través del plugin.
+      const filtros = estado ? estado.config.filtros.map((f) => f.nombre) : null;
+      socket.send(JSON.stringify({
+        event: "sendToPropertyInspector", action: m.action, context: m.context, payload: { filtros },
+      }));
+    }
+  };
+  escuchar();
+}
+</script>
+</body>
+</html>

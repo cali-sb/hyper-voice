@@ -1,0 +1,40 @@
+{
+  "Name": "Micro con filtros",
+  "Version": "1.0.0.0",
+  "Author": "cali",
+  "Description": "Silenciar el micro, escucharse y activar o desactivar cada filtro del programa mic-filtros.",
+  "SDKVersion": 2,
+  "CodePath": "plugin.html",
+  "Icon": "images/plugin",
+  "Category": "Micro con filtros",
+  "CategoryIcon": "images/category",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Software": { "MinimumVersion": "6.4" },
+  "Actions": [
+    {
+      "UUID": "com.cali.micfiltros.silencio",
+      "Name": "Silenciar micro",
+      "Tooltip": "Silencia o reactiva el micro con filtros",
+      "Icon": "images/action",
+      "SupportedInMultiActions": true,
+      "States": [{ "Image": "images/key" }, { "Image": "images/key-silenciado" }]
+    },
+    {
+      "UUID": "com.cali.micfiltros.escucha",
+      "Name": "Escucharme",
+      "Tooltip": "Oír la propia voz con los filtros",
+      "Icon": "images/action",
+      "SupportedInMultiActions": true,
+      "States": [{ "Image": "images/key" }, { "Image": "images/key" }]
+    },
+    {
+      "UUID": "com.cali.micfiltros.filtro",
+      "Name": "Filtro",
+      "Tooltip": "Activa o desactiva un filtro",
+      "Icon": "images/action",
+      "PropertyInspectorPath": "inspector.html",
+      "SupportedInMultiActions": true,
+      "States": [{ "Image": "images/key" }, { "Image": "images/key" }]
+    }
+  ]
+}

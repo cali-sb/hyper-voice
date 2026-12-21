@@ -1,0 +1,52 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Micro con filtros</title>
+<style>
+  body { margin: 0; padding: 8px; background: #2d2d2d; color: #d8d8d8; font: 13px "Segoe UI", sans-serif; }
+  label { display: flex; align-items: center; gap: 8px; }
+  select { flex: 1; min-width: 0; padding: 4px; background: #3d3d3d; color: inherit; border: 0; border-radius: 3px; }
+  p { margin: 8px 0 0; color: #9a9a9a; }
+</style>
+</head>
+<body>
+<label>Filtro <select id="filtro"></select></label>
+<p id="aviso" hidden>Sin datos: arranca «Micro con filtros» (icono de la bandeja).</p>
+<p>Se guarda la posición en la lista: si reordenas los filtros, revisa la tecla.</p>
+<script>
+const select = document.getElementById("filtro");
+
+function rellenar(filtros, elegido) {
+  document.getElementById("aviso").hidden = filtros !== null;
+  select.replaceChildren(new Option("Elegir…", ""));
+  (filtros || []).forEach((nombre, i) => select.add(new Option(`${i + 1}. ${nombre}`, String(i))));
+  if (elegido !== undefined && elegido !== "" && !(Number(elegido) < (filtros || []).length)) {
+    select.add(new Option(`${Number(elegido) + 1}. (ya no existe)`, String(elegido)));
+  }
+  select.value = elegido ?? "";
+}
+
+// El Stream Deck llama a esta función por su nombre.
+function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+  const { action, payload } = JSON.parse(actionInfo);
+  let elegido = payload.settings.filtro;
+  const socket = new WebSocket("ws://127.0.0.1:" + port);
+  const enviar = (m) => socket.send(JSON.stringify({ action, context: uuid, ...m }));
+  socket.onopen = () => {
+    socket.send(JSON.stringify({ event: registerEvent, uuid }));
+    enviar({ event: "sendToPlugin", payload: { get: "filtros" } });
+  };
+  socket.onmessage = (msg) => {
+    const m = JSON.parse(msg.data);
+    if (m.event === "sendToPropertyInspector" && "filtros" in m.payload) rellenar(m.payload.filtros, elegido);
+  };
+  select.onchange = () => {
+    elegido = select.value;
+    enviar({ event: "setSettings", payload: { filtro: elegido } });
+  };
+  rellenar([], elegido);
+}
+</script>
+</body>
+</html>

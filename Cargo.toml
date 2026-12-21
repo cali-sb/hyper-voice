@@ -1,0 +1,30 @@
+[package]
+name = "mic-filtros"
+version = "0.1.0"
+edition = "2024"
+description = "Micro con los filtros de OBS (ruido, puerta, compresor, limitador) sin OBS, desde la bandeja"
+license = "GPL-2.0-or-later"
+
+[dependencies]
+anyhow = "1.0.105"
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts"] }
+global-hotkey = "0.11.0"
+log = "0.4.35"
+nnnoiseless = "0.5.2"
+rtrb = "0.4.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+simplelog = "0.12.2"
+tiny_http = "0.12.0"
+tray-icon = "0.28.0"
+ureq = { version = "3.6.0", default-features = false }
+wasapi = "0.28.0"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_Security"] }
+winreg = "0.56.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+

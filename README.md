@@ -48,8 +48,9 @@ Hyper Voice es **portable**: un solo `hyper-voice.exe`, sin instalador. Funciona
    media de las dos, como OBS, y baja la voz 6 dB.
 5. **Ajusta los filtros.** Los que trae son para un Shure SM7B en una Focusrite (el compresor
    sube 9 dB); con otro micro pueden quedar fuertes. Si ya tenías filtros en OBS, pulsa
-   **Importar de OBS**. Si no, habla normal y mira el medidor de salida: que la voz quede en la
-   zona amarilla sin llegar al rojo.
+   **Importar de OBS**. Si no, pulsa **Calibrar**: 5 segundos en silencio y 10 hablando, y
+   propone los umbrales de la puerta y el umbral y la ganancia del compresor (no cambia nada
+   hasta que pulsas «Aplicar»). Después afínalo de oído con **Escucharme**.
 6. En **TeamSpeak, Discord, OBS…** elige **CABLE Output** como micrófono y apaga su supresión de
    ruido propia (Krisp en Discord, por ejemplo) para no filtrar la voz dos veces.
 7. Opcional: **Arrancar con Windows** (al final de los ajustes; si luego mueves el exe, vuelve
@@ -121,6 +122,18 @@ Las configuraciones de antes de los perfiles se convierten solas en el perfil «
   que hace cada filtro en directo (probabilidad de voz, puerta abierta o cerrada, dB que quitan
   el compresor y el limitador), orden de los filtros, añadir o quitar, dispositivos, escucha y
   atajos. «Importar de OBS» copia el micro y los filtros de «Mic/Aux» de la colección activa.
+- **«Le llega»:** la puerta, el compresor y el limitador tienen su propio medidor con lo que
+  entra en ellos (lo que comparan con su umbral; lo que llega a la puerta ya ha pasado por la
+  eliminación de ruido) y sus umbrales marcados encima: en la puerta, raya roja = clausura (el
+  ruido de fondo debe quedar por debajo) y verde = apertura (la voz debe pasarla); en el
+  compresor y el limitador, raya azul = umbral.
+- **Calibrar:** mide el ruido de fondo (5 s en silencio) y la voz (10 s hablando) a la entrada
+  de cada filtro y propone:
+  - puerta: apertura unos 10 dB por encima del ruido (sin acercarse a tu voz más baja) y
+    clausura 6 dB por debajo de la apertura;
+  - compresor: umbral para que la voz fuerte se comprima unos 6 dB y ganancia para que salga
+    a unos −10 dB (zona amarilla).
+  Enseña lo que cambiaría y solo lo aplica si se acepta.
 - **Escucharme:** manda la voz filtrada a unos cascos o altavoces, con su volumen.
 - **Atajos globales:** silenciar (por defecto `Ctrl+Alt+M`), escucharme y siguiente perfil.
 - **Stream Deck:** plugin `streamdeck/com.cali.hypervoice.sdPlugin` con cuatro acciones (Silenciar micro, Escucharme, Perfil —uno concreto o «Siguiente»— y

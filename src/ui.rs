@@ -4,6 +4,7 @@
 use crate::api::PUERTO;
 use crate::audio::{InfoDispositivo, MAX_FILTROS, NOMBRE_CABLE};
 use crate::bandeja::{Aspecto, pixeles};
+use crate::calibrar;
 use crate::config::{Canales, Config, Filtro, MAX_PERFILES, TipoFiltro, rangos};
 use crate::inicio;
 use eframe::egui::{self, Color32, RichText};
@@ -92,6 +93,11 @@ fn flujo_medidores(red: &Mutex<Compartido>, ctx: &egui::Context) -> std::io::Res
         m.salida = v["salida"].as_f64().unwrap_or(0.0) as f32;
         m.filtros.clear();
         m.filtros.extend(v["filtros"].as_array().into_iter().flatten().map(|x| x.as_f64().unwrap_or(0.0) as f32));
+        let niveles: Vec<f32> = v["niveles"].as_array().into_iter().flatten().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect();
+        if let Some(r) = m.registro.as_mut() {
+            r.push(niveles.clone());
+        }
+        m.niveles = niveles;
         drop(m);
         ctx.request_repaint();
     }
@@ -123,6 +129,10 @@ struct Compartido {
     entrada: f32,
     salida: f32,
     filtros: Vec<f32>,
+    /// Pico que llega a cada filtro.
+    niveles: Vec<f32>,
+    /// Mientras se calibra: cada línea de niveles que llega, sin suavizar.
+    registro: Option<Vec<Vec<f32>>>,
     mensaje: Option<(bool, String)>,
 }
 
@@ -146,6 +156,43 @@ pub fn ejecutar() -> eframe::Result {
     eframe::run_native(TITULO, opciones, Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)))))
 }
 
+const CAL_SILENCIO: Duration = Duration::from_secs(5);
+const CAL_PREPARAR: Duration = Duration::from_secs(3);
+const CAL_VOZ: Duration = Duration::from_secs(10);
+
+enum FaseCal {
+    Intro,
+    Silencio(Instant),
+    Preparar(Instant),
+    Voz(Instant),
+    Resultado(Result<calibrar::Propuesta, String>),
+}
+
+struct Calibracion {
+    fase: FaseCal,
+    /// Perfil y filtros al empezar: si cambian a medias, la medida no vale.
+    perfil: usize,
+    forma: Vec<(String, bool)>,
+    silencio: Vec<Vec<f32>>,
+}
+
+fn forma(cfg: &Config) -> Vec<(String, bool)> {
+    cfg.perfil().filtros.iter().map(|f| (f.tipo.nombre_tipo().to_string(), f.activo)).collect()
+}
+
+enum AccionCal {
+    Empezar,
+    Cancelar,
+    Aplicar,
+    Repetir,
+}
+
+fn progreso(ui: &mut egui::Ui, desde: Instant, total: Duration, texto: &str) {
+    let t = desde.elapsed().as_secs_f32();
+    let quedan = (total.as_secs_f32() - t).max(0.0).ceil() as u32;
+    ui.add(egui::ProgressBar::new((t / total.as_secs_f32()).min(1.0)).text(format!("{texto} {quedan} s")));
+}
+
 struct App {
     red: Arc<Mutex<Compartido>>,
     ordenes: Sender<Orden>,
@@ -156,6 +203,9 @@ struct App {
     ultima_edicion: Instant,
     ultimo_envio: Instant,
     medidores: (f32, f32, Vec<f32>),
+    /// Lo que llega a cada filtro, con la misma caída suave que los medidores.
+    niveles: Vec<f32>,
+    calibracion: Option<Calibracion>,
     arranque: bool,
     atajo_silencio: String,
     atajo_escucha: String,
@@ -227,6 +277,8 @@ impl App {
             ultima_edicion: Instant::now() - Duration::from_secs(10),
             ultimo_envio: Instant::now() - Duration::from_secs(10),
             medidores: (0.0, 0.0, Vec::new()),
+            niveles: Vec::new(),
+            calibracion: None,
             arranque: inicio::activo(),
             atajo_silencio: String::new(),
             atajo_escucha: String::new(),
@@ -307,29 +359,69 @@ fn a_db(v: f32) -> f32 {
     if v > 0.0 { 20.0 * v.log10() } else { f32::NEG_INFINITY }
 }
 
-/// Barra de nivel de −60 a 0 dBFS con los colores de OBS (verde, amarillo desde −20, rojo desde −9).
+/// Barra de nivel de −60 a 0 dBFS con los colores de OBS (verde, amarillo desde −20, rojo desde
+/// −9) y, encima, rayas en los dB de `marcas`.
+fn barra(ui: &mut egui::Ui, ancho: f32, nivel: f32, marcas: &[(f32, Color32)]) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ancho, 14.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, 2.0, Color32::from_gray(35));
+    let db = a_db(nivel).max(-60.0);
+    let x = |d: f32| rect.left() + rect.width() * ((d + 60.0) / 60.0).clamp(0.0, 1.0);
+    let tramos = [(-60.0, -20.0, Color32::from_rgb(60, 180, 90)), (-20.0, -9.0, Color32::from_rgb(220, 190, 50)), (-9.0, 0.0, Color32::from_rgb(220, 60, 50))];
+    for (a, b, c) in tramos {
+        if db > a {
+            let r = egui::Rect::from_min_max(egui::pos2(x(a), rect.top()), egui::pos2(x(db.min(b)), rect.bottom()));
+            p.rect_filled(r, 0.0, c);
+        }
+    }
+    for marca in [-50.0, -40.0, -30.0, -20.0, -10.0] {
+        p.line_segment([egui::pos2(x(marca), rect.bottom() - 3.0), egui::pos2(x(marca), rect.bottom())], (1.0, Color32::from_gray(90)));
+    }
+    for &(d, c) in marcas {
+        if d >= -60.0 {
+            let xm = x(d);
+            p.line_segment([egui::pos2(xm, rect.top() - 3.0), egui::pos2(xm, rect.bottom() + 3.0)], (2.5, Color32::BLACK));
+            p.line_segment([egui::pos2(xm, rect.top() - 3.0), egui::pos2(xm, rect.bottom() + 3.0)], (1.5, c));
+        }
+    }
+    resp
+}
+
+fn texto_db(nivel: f32) -> String {
+    if nivel > 0.0 && a_db(nivel) > -60.0 { format!("{:.1} dB", a_db(nivel)) } else { "-inf".into() }
+}
+
 fn medidor(ui: &mut egui::Ui, etiqueta: &str, nivel: f32) {
     ui.horizontal(|ui| {
         ui.add_sized([56.0, 16.0], egui::Label::new(etiqueta));
         let ancho = (ui.available_width() - 70.0).max(60.0);
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(ancho, 14.0), egui::Sense::hover());
-        let p = ui.painter();
-        p.rect_filled(rect, 2.0, Color32::from_gray(35));
-        let db = a_db(nivel).max(-60.0);
-        let x = |d: f32| rect.left() + rect.width() * ((d + 60.0) / 60.0).clamp(0.0, 1.0);
-        let tramos = [(-60.0, -20.0, Color32::from_rgb(60, 180, 90)), (-20.0, -9.0, Color32::from_rgb(220, 190, 50)), (-9.0, 0.0, Color32::from_rgb(220, 60, 50))];
-        for (a, b, c) in tramos {
-            if db > a {
-                let r = egui::Rect::from_min_max(egui::pos2(x(a), rect.top()), egui::pos2(x(db.min(b)), rect.bottom()));
-                p.rect_filled(r, 0.0, c);
-            }
-        }
-        for marca in [-50.0, -40.0, -30.0, -20.0, -10.0] {
-            p.line_segment([egui::pos2(x(marca), rect.bottom() - 3.0), egui::pos2(x(marca), rect.bottom())], (1.0, Color32::from_gray(90)));
-        }
-        let texto = if nivel > 0.0 && a_db(nivel) > -60.0 { format!("{:.1} dB", a_db(nivel)) } else { "-inf".into() };
-        ui.add_sized([64.0, 16.0], egui::Label::new(RichText::new(texto).monospace()));
+        barra(ui, ancho, nivel, &[]);
+        ui.add_sized([64.0, 16.0], egui::Label::new(RichText::new(texto_db(nivel)).monospace()));
     });
+}
+
+const COLOR_CIERRE: Color32 = Color32::from_rgb(235, 95, 80);
+const COLOR_APERTURA: Color32 = Color32::from_rgb(90, 210, 120);
+const COLOR_UMBRAL: Color32 = Color32::from_rgb(120, 170, 255);
+
+/// Fila «Le llega» de la puerta, el compresor y el limitador: el pico que entra en el filtro con
+/// sus umbrales marcados. Es lo que el filtro compara con ellos.
+fn le_llega(ui: &mut egui::Ui, tipo: &TipoFiltro, nivel: f32) {
+    let (marcas, ayuda): (Vec<(f32, Color32)>, &str) = match tipo {
+        TipoFiltro::Puerta { umbral_cierre, umbral_apertura, .. } => (
+            vec![(*umbral_cierre, COLOR_CIERRE), (*umbral_apertura, COLOR_APERTURA)],
+            "Pico que entra en la puerta. Raya verde: apertura (la voz tiene que pasarla). Raya roja: clausura (el ruido de fondo tiene que quedar por debajo).",
+        ),
+        TipoFiltro::Compresor { umbral, .. } => (vec![(*umbral, COLOR_UMBRAL)], "Pico que entra en el compresor. Raya azul: umbral; lo que lo pasa se comprime."),
+        TipoFiltro::Limitador { umbral, .. } => (vec![(*umbral, COLOR_UMBRAL)], "Pico que entra en el limitador. Raya azul: umbral; nada sale por encima."),
+        TipoFiltro::Ruido => return,
+    };
+    ui.label("Le llega");
+    ui.horizontal(|ui| {
+        barra(ui, 260.0, nivel, &marcas).on_hover_text(ayuda);
+        ui.label(RichText::new(texto_db(nivel)).monospace());
+    });
+    ui.end_row();
 }
 
 fn nombre_dispositivo(lista: &[InfoDispositivo], id: &Option<String>, vacio: &str) -> String {
@@ -403,7 +495,7 @@ fn lectura(ui: &mut egui::Ui, tipo: &TipoFiltro, activo: bool, valor: f32) {
 }
 
 /// Devuelve si hubo cambios. `mover`: -1 arriba, 1 abajo; `borrar`.
-fn panel_filtro(ui: &mut egui::Ui, i: usize, n: usize, f: &mut Filtro, valor: f32, mover: &mut Option<(usize, isize)>, borrar: &mut Option<usize>) -> bool {
+fn panel_filtro(ui: &mut egui::Ui, i: usize, n: usize, f: &mut Filtro, valor: f32, nivel: f32, mover: &mut Option<(usize, isize)>, borrar: &mut Option<usize>) -> bool {
     let mut cambio = false;
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -425,7 +517,9 @@ fn panel_filtro(ui: &mut egui::Ui, i: usize, n: usize, f: &mut Filtro, valor: f3
             });
         });
         let id = ("filtro", i);
-        egui::Grid::new(id).num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| match &mut f.tipo {
+        egui::Grid::new(id).num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
+            le_llega(ui, &f.tipo, nivel);
+            match &mut f.tipo {
             TipoFiltro::Ruido => {
                 ui.label(RichText::new("Método: RNNoise (buena calidad, más uso de CPU)").weak());
                 ui.end_row();
@@ -448,9 +542,150 @@ fn panel_filtro(ui: &mut egui::Ui, i: usize, n: usize, f: &mut Filtro, valor: f3
                 cambio |= deslizador_f(ui, "Umbral", umbral, rangos::LIM_UMBRAL, 0.1, " dB");
                 cambio |= deslizador_i(ui, "Liberar", liberacion_ms, rangos::LIM_LIBERACION);
             }
+            }
         });
     });
     cambio
+}
+
+impl App {
+    /// Panel del asistente «Calibrar». Devuelve si cambió la configuración.
+    fn panel_calibrar(&mut self, ui: &mut egui::Ui, cfg: &mut Config) -> bool {
+        let Some(cal) = self.calibracion.as_mut() else { return false };
+        let ahora = Instant::now();
+        match &cal.fase {
+            FaseCal::Silencio(t) if ahora - *t >= CAL_SILENCIO => {
+                cal.silencio = self.red.lock().unwrap().registro.take().unwrap_or_default();
+                cal.fase = FaseCal::Preparar(ahora);
+            }
+            FaseCal::Preparar(t) if ahora - *t >= CAL_PREPARAR => {
+                self.red.lock().unwrap().registro = Some(Vec::new());
+                cal.fase = FaseCal::Voz(ahora);
+            }
+            FaseCal::Voz(t) if ahora - *t >= CAL_VOZ => {
+                let voz = self.red.lock().unwrap().registro.take().unwrap_or_default();
+                let resultado = if cfg.activo != cal.perfil || forma(cfg) != cal.forma {
+                    Err("Has cambiado de perfil o de filtros mientras se medía: repite la calibración.".into())
+                } else {
+                    let m = calibrar::Medidas { silencio: std::mem::take(&mut cal.silencio), voz };
+                    calibrar::proponer(&cfg.perfil().filtros, &m)
+                };
+                cal.fase = FaseCal::Resultado(resultado);
+            }
+            _ => {}
+        }
+
+        let mut accion = None;
+        egui::Frame::group(ui.style()).fill(Color32::from_rgb(28, 38, 52)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("Calibrar").strong().size(15.0));
+            match &cal.fase {
+                FaseCal::Intro => {
+                    ui.label("Hyper Voice va a escuchar el micro 5 segundos en silencio y 10 segundos mientras hablas, y te propondrá los umbrales de la puerta y el umbral y la ganancia del compresor. No cambia nada hasta que lo aceptes, y mientras tanto la voz sigue saliendo como siempre.");
+                    ui.label(RichText::new("Ponte como cuando juegas o hablas: a tu distancia del micro y con el PC, los ventiladores y lo demás como siempre.").weak());
+                    ui.horizontal(|ui| {
+                        if ui.button("Empezar").clicked() {
+                            accion = Some(AccionCal::Empezar);
+                        }
+                        if ui.button("Cancelar").clicked() {
+                            accion = Some(AccionCal::Cancelar);
+                        }
+                    });
+                }
+                FaseCal::Silencio(t) => {
+                    ui.label(RichText::new("Paso 1 de 2: silencio. No hables, no teclees y no muevas el micro.").strong());
+                    progreso(ui, *t, CAL_SILENCIO, "Midiendo el ruido de fondo…");
+                    if ui.button("Cancelar").clicked() {
+                        accion = Some(AccionCal::Cancelar);
+                    }
+                }
+                FaseCal::Preparar(t) => {
+                    ui.label(RichText::new("Paso 2 de 2: ahora habla 10 segundos con tu volumen normal, como en una partida.").strong());
+                    ui.label("Puedes leer cualquier texto en voz alta o contar del uno al treinta. Alguna frase más fuerte, como cuando te emocionas, ayuda.");
+                    progreso(ui, *t, CAL_PREPARAR, "Empieza en");
+                    if ui.button("Cancelar").clicked() {
+                        accion = Some(AccionCal::Cancelar);
+                    }
+                }
+                FaseCal::Voz(t) => {
+                    ui.label(RichText::new("Habla ahora…").strong().color(COLOR_APERTURA));
+                    progreso(ui, *t, CAL_VOZ, "Midiendo tu voz…");
+                    if ui.button("Cancelar").clicked() {
+                        accion = Some(AccionCal::Cancelar);
+                    }
+                }
+                FaseCal::Resultado(Ok(p)) => {
+                    ui.label(RichText::new(&p.resumen).weak());
+                    if p.textos.is_empty() {
+                        ui.label("Tus ajustes ya encajan con lo medido: no hace falta cambiar nada.");
+                    } else {
+                        ui.label("Propuesta:");
+                        for t in &p.textos {
+                            ui.label(format!("• {t}"));
+                        }
+                    }
+                    for a in &p.avisos {
+                        ui.colored_label(Color32::from_rgb(230, 160, 70), a);
+                    }
+                    ui.label(RichText::new("Es un punto de partida: después afínalo de oído con «Escucharme».").weak());
+                    ui.horizontal(|ui| {
+                        if !p.cambios.is_empty() && ui.button("Aplicar").clicked() {
+                            accion = Some(AccionCal::Aplicar);
+                        }
+                        if ui.button("Repetir").clicked() {
+                            accion = Some(AccionCal::Repetir);
+                        }
+                        if ui.button(if p.cambios.is_empty() { "Cerrar" } else { "Descartar" }).clicked() {
+                            accion = Some(AccionCal::Cancelar);
+                        }
+                    });
+                }
+                FaseCal::Resultado(Err(e)) => {
+                    ui.colored_label(Color32::from_rgb(230, 120, 90), e);
+                    ui.horizontal(|ui| {
+                        if ui.button("Repetir").clicked() {
+                            accion = Some(AccionCal::Repetir);
+                        }
+                        if ui.button("Cerrar").clicked() {
+                            accion = Some(AccionCal::Cancelar);
+                        }
+                    });
+                }
+            }
+        });
+        if matches!(cal.fase, FaseCal::Silencio(_) | FaseCal::Preparar(_) | FaseCal::Voz(_)) {
+            ui.ctx().request_repaint_after(Duration::from_millis(100));
+        }
+
+        let mut cambio = false;
+        match accion {
+            Some(AccionCal::Empezar) => {
+                self.red.lock().unwrap().registro = Some(Vec::new());
+                cal.fase = FaseCal::Silencio(Instant::now());
+            }
+            Some(AccionCal::Repetir) => {
+                self.red.lock().unwrap().registro = None;
+                *cal = Calibracion { fase: FaseCal::Intro, perfil: cfg.activo, forma: forma(cfg), silencio: Vec::new() };
+            }
+            Some(AccionCal::Aplicar) => {
+                if let FaseCal::Resultado(Ok(p)) = &cal.fase {
+                    if cfg.activo == cal.perfil && forma(cfg) == cal.forma {
+                        for (i, t) in &p.cambios {
+                            cfg.perfil_mut().filtros[*i].tipo = t.clone();
+                        }
+                        cambio = true;
+                    }
+                }
+                self.calibracion = None;
+            }
+            Some(AccionCal::Cancelar) => {
+                self.red.lock().unwrap().registro = None;
+                self.calibracion = None;
+            }
+            None => {}
+        }
+        cambio
+    }
 }
 
 impl eframe::App for App {
@@ -467,6 +702,11 @@ impl eframe::App for App {
             for (m, n) in self.medidores.2.iter_mut().zip(&r.filtros) {
                 *m = caer(*m, *n);
             }
+            self.niveles.resize(r.niveles.len(), 0.0);
+            for (m, n) in self.niveles.iter_mut().zip(&r.niveles) {
+                *m = caer(*m, *n);
+            }
+            r.niveles.iter_mut().for_each(|x| *x = 0.0);
             r.entrada = 0.0;
             r.salida = 0.0;
             r.filtros.iter_mut().for_each(|x| *x = 0.0);
@@ -552,6 +792,7 @@ impl eframe::App for App {
                                 if ui.selectable_label(i == cfg.activo, nombre).clicked() && i != cfg.activo {
                                     cfg.activo = i;
                                     self.medidores.2.clear();
+                    self.niveles.clear();
                                     cambio = true;
                                 }
                             }
@@ -563,6 +804,7 @@ impl eframe::App for App {
                             cfg.perfiles.push(nuevo);
                             cfg.activo = cfg.perfiles.len() - 1;
                             self.medidores.2.clear();
+                    self.niveles.clear();
                             cambio = true;
                         }
                         let a = cfg.activo;
@@ -582,6 +824,7 @@ impl eframe::App for App {
                                 cfg.perfiles.remove(a);
                                 cfg.activo = a.saturating_sub(1);
                                 self.medidores.2.clear();
+                    self.niveles.clear();
                                 self.confirmar_borrar = false;
                                 cambio = true;
                             }
@@ -644,6 +887,13 @@ impl eframe::App for App {
                         if ui.button("Importar de OBS").on_hover_text("Copia el micro y los filtros de «Mic/Aux» de la colección de escenas activa de OBS a este perfil").clicked() {
                             let _ = self.ordenes.send(Orden::Importar);
                         }
+                        if ui
+                            .add_enabled(self.calibracion.is_none(), egui::Button::new("Calibrar"))
+                            .on_hover_text("Mide tu ruido de fondo y tu voz y propone los umbrales de la puerta y el umbral y la ganancia del compresor")
+                            .clicked()
+                        {
+                            self.calibracion = Some(Calibracion { fase: FaseCal::Intro, perfil: cfg.activo, forma: forma(&cfg), silencio: Vec::new() });
+                        }
                         ui.add_enabled_ui(cfg.perfil().filtros.len() < MAX_FILTROS, |ui| {
                             ui.menu_button("Añadir filtro", |ui| {
                                 for (clave, texto) in [("ruido", "Eliminación de ruido"), ("puerta", "Puerta anti-ruidos"), ("compresor", "Compresor"), ("limitador", "Limitador")] {
@@ -659,23 +909,27 @@ impl eframe::App for App {
                         });
                     });
                 });
+                cambio |= self.panel_calibrar(ui, &mut cfg);
                 let filtros = &mut cfg.perfil_mut().filtros;
                 let n = filtros.len();
                 let mut mover = None;
                 let mut borrar = None;
                 for i in 0..n {
                     let valor = self.medidores.2.get(i).copied().unwrap_or(0.0);
-                    cambio |= panel_filtro(ui, i, n, &mut filtros[i], valor, &mut mover, &mut borrar);
+                    let nivel = self.niveles.get(i).copied().unwrap_or(0.0);
+                    cambio |= panel_filtro(ui, i, n, &mut filtros[i], valor, nivel, &mut mover, &mut borrar);
                 }
                 if let Some((i, d)) = mover {
                     let j = (i as isize + d) as usize;
                     filtros.swap(i, j);
                     self.medidores.2.clear();
+                    self.niveles.clear();
                     cambio = true;
                 }
                 if let Some(i) = borrar {
                     filtros.remove(i);
                     self.medidores.2.clear();
+                    self.niveles.clear();
                     cambio = true;
                 }
                 if n == 0 {

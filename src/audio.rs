@@ -44,6 +44,8 @@ pub struct Medidores {
     pub entrada: Medida,
     pub salida: Medida,
     pub filtros: [Medida; MAX_FILTROS],
+    /// Pico que llega a cada filtro.
+    pub niveles: [Medida; MAX_FILTROS],
 }
 
 #[derive(Default, Clone, serde::Serialize)]
@@ -250,6 +252,7 @@ fn captura(c: &Compartido, ruta: u64, cable: &mut Producer<f32>, escucha: &mut P
     let mut pendiente: Vec<f32> = Vec::with_capacity(BLOQUE * 8);
     let mut bloque = [0.0f32; BLOQUE];
     let mut lecturas: Vec<Option<Lectura>> = Vec::with_capacity(MAX_FILTROS);
+    let mut niveles: Vec<f32> = Vec::with_capacity(MAX_FILTROS);
     let mut esperas_vacias = 0;
 
     let resultado = (|| -> anyhow::Result<()> {
@@ -297,7 +300,7 @@ fn captura(c: &Compartido, ruta: u64, cable: &mut Producer<f32>, escucha: &mut P
             while pendiente.len() - usados >= BLOQUE {
                 bloque.copy_from_slice(&pendiente[usados..usados + BLOQUE]);
                 usados += BLOQUE;
-                procesar_bloque(c, &cfg, &mut cadena, &mut bloque, &mut lecturas, cable, escucha);
+                procesar_bloque(c, &cfg, &mut cadena, &mut bloque, &mut lecturas, &mut niveles, cable, escucha);
             }
             pendiente.drain(..usados);
         }
@@ -312,12 +315,16 @@ fn procesar_bloque(
     cadena: &mut Cadena,
     bloque: &mut [f32; BLOQUE],
     lecturas: &mut Vec<Option<Lectura>>,
+    niveles: &mut Vec<f32>,
     cable: &mut Producer<f32>,
     escucha: &mut Producer<f32>,
 ) {
     let m = &c.medidores;
     m.entrada.pico(bloque.iter().fold(0.0f32, |a, x| a.max(x.abs())));
-    cadena.procesar(bloque, lecturas);
+    cadena.procesar(bloque, lecturas, niveles);
+    for (i, n) in niveles.iter().enumerate().take(MAX_FILTROS) {
+        m.niveles[i].pico(n.max(f32::MIN_POSITIVE));
+    }
     for (i, l) in lecturas.iter().enumerate().take(MAX_FILTROS) {
         if let Some(l) = l {
             m.filtros[i].pico(l.valor.max(f32::MIN_POSITIVE));

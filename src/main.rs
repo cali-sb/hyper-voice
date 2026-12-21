@@ -9,6 +9,7 @@
 mod api;
 mod audio;
 mod bandeja;
+mod calibrar;
 mod config;
 mod dsp;
 mod inicio;

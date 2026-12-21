@@ -253,10 +253,13 @@ impl Cadena {
     }
 
     /// Procesa un bloque de `BLOQUE` muestras y deja en `lecturas` lo de cada filtro
-    /// (`None` si está apagado).
-    pub fn procesar(&mut self, datos: &mut [f32], lecturas: &mut Vec<Option<Lectura>>) {
+    /// (`None` si está apagado) y en `niveles` el pico que le llega a cada uno (aunque esté
+    /// apagado): es lo que la puerta, el compresor y el limitador comparan con su umbral.
+    pub fn procesar(&mut self, datos: &mut [f32], lecturas: &mut Vec<Option<Lectura>>, niveles: &mut Vec<f32>) {
         lecturas.clear();
+        niveles.clear();
         for e in &mut self.eslabones {
+            niveles.push(datos.iter().fold(0.0f32, |a, x| a.max(x.abs())));
             if !e.activo {
                 lecturas.push(None);
                 continue;
@@ -321,11 +324,11 @@ mod pruebas {
         let mut lect = Vec::new();
         let mut silencio = vec![0.0f32; BLOQUE];
         for _ in 0..50 {
-            cadena.procesar(&mut silencio, &mut lect);
+            cadena.procesar(&mut silencio, &mut lect, &mut Vec::new());
         }
         assert!(silencio.iter().all(|x| x.is_finite()));
         let mut voz = seno(0.3, BLOQUE);
-        cadena.procesar(&mut voz, &mut lect);
+        cadena.procesar(&mut voz, &mut lect, &mut Vec::new());
         assert!(voz.iter().all(|x| x.is_finite()));
     }
 }

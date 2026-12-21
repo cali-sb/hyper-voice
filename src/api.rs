@@ -227,7 +227,9 @@ fn medidores(c: &Compartido) -> Value {
     let m = &c.medidores;
     let n = c.config.lock().unwrap().perfil().filtros.len().min(MAX_FILTROS);
     let filtros: Vec<f32> = (0..n).map(|i| m.filtros[i].tomar()).collect();
+    let niveles: Vec<f32> = (0..n).map(|i| m.niveles[i].tomar()).collect();
     json!({
+        "niveles": niveles,
         "entrada": m.entrada.tomar(),
         "salida": m.salida.tomar(),
         "filtros": filtros,
